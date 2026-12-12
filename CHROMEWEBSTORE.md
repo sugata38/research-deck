@@ -97,8 +97,13 @@ EC サイトの商品ページで実質の仕入れ値を計算し、利用者�
 - 単一用途と関係のない目的で、ユーザーデータを使用、転送しない
 - 信用力の判断や融資の目的で、ユーザーデータを使用、転送しない
 
+## 拡張機能 ID
+
+- ストアの ID: `kpgehbgbomembhilebobkpdpjebboeem`
+- `manifest.json` の `key` にストアの公開鍵を入れてあり、手元で読み込んだ開発版も同じ ID になる。
+- emery-auth の `RESEARCHDECK_RETURN_URL` は `https://kpgehbgbomembhilebobkpdpjebboeem.chromiumapp.org/`（2026-12-13 deploy、version d65685e7）。
+- **ストアに上げる zip には `key` を入れない**（manifest から `key` を外して zip にする）。
+
 ## 公開後にすること
 
-1. ダッシュボードの「パッケージ」で公開鍵を確認し、`manifest.json` の `key` に入れる（手元で読み込んだ開発版も同じ拡張機能 ID になる）。
-2. emery-auth の `RESEARCHDECK_RETURN_URL` を `https://<ストアの拡張機能ID>.chromiumapp.org/` に書き換えて deploy する。
-3. ストア版で「Amazonと連携する」から承認まで通るかを確かめる。
+1. ストア版で「Amazonと連携する」から承認まで通るかを確かめる。

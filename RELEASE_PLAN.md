@@ -150,12 +150,16 @@
 - [ ] Chrome ウェブストアのデベロッパー登録（登録料が必要。アカウントの有無は**未確認**。ユーザーが行う）。
 - [x] アイコン（16/32/48/128、`research-deck/icons/`）を作り、manifest の `icons` と `action.default_icon` に登録。
 - [x] プロモーションタイル 440x280 と 1400x560（`store/`）。
-- [ ] スクリーンショット 1280x800（ユーザーの Chrome で撮る。個人の情報が写らないように）。
+- [x] スクリーンショット 1280x800 を2枚（`store/screenshot_1_dashboard.png`、`store/screenshot_2_settings.png`。出品者IDはぼかした）。
+- [x] デベロッパー登録（トレーダーとして申告）、アイテム作成、zip のアップロード、掲載情報・プライバシー・販売地域（日本、無料、限定公開）の入力。ダッシュボードは Claude in Chrome でも操作できない（Chrome が拡張機能からのウェブストアの操作を禁止）ので、入力はユーザーが行う。
+- [x] 拡張機能 ID を `kpgehbgbomembhilebobkpdpjebboeem` に固定（manifest の `key`）。emery-auth の戻り先を書き換えて deploy（d65685e7）。emery-auth の設定は SedleeAI の別ブランチ `chore/emery-auth-researchdeck`（5d35437、未プッシュ）にある。開発版で連携し直して動作を確認（2026-12-13）。
 - [x] 掲載文・単一用途・権限ごとの理由・データ使用の申告を `CHROMEWEBSTORE.md` に書き直し。カテゴリは「仕事効率化」系に。
 - [x] 使っていないホスト権限（`sellercentral.amazon.co.jp`・`store.shopping.yahoo.co.jp`・`www.amazon.co.jp`）を外した。これらのページはコンテンツスクリプトの対象なので、動作は変わらない。
 - [x] 提出用の zip（`store/research-deck-2.0.0.zip`、git の管理外）。
 - [ ] 「限定公開」で提出（提出はユーザーの承認を得てから）。公開範囲は招待した出品者だけ（フェーズ4の決定）。
-- [ ] 公開後: ストアの公開鍵を manifest の `key` に入れ、emery-auth の `RESEARCHDECK_RETURN_URL` をストアの拡張機能 ID に書き換えて deploy し、ストア版で連携を確かめる。
+- [ ] 「テスト手順」タブの入力。
+- [ ] 公開後: ストア版で連携を確かめる。
+- [ ] SedleeAI の `chore/emery-auth-researchdeck` を main へマージ（しないと、ほかのブランチから deploy したときに ResearchDeck の設定が消える）。
 
 ### フェーズ6: 公開後
 
