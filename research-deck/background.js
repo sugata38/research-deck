@@ -9,6 +9,12 @@
 // importScriptsで読み込む
 importScripts("lib/sp-api-client.js", "lib/sales-estimator.js");
 
+// --- インストール・更新時の後片付け ---
+// 公開版で削除したセルタナ連携の設定値が旧バージョンから残っている場合に削除する
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.storage.local.remove(["selltanaUrl", "selltanaApiKey"]);
+});
+
 // ============================================================
 // メッセージリスナー
 // Content Scriptからのリクエストを受信して処理する
@@ -59,38 +65,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     chrome.runtime.openOptionsPage();
     sendResponse({ success: true });
     return true;
-  }
-
-  // セルタナへの下書き保存リクエスト（Content Scriptから）
-  if (message.type === "SAVE_TO_SELLTANA") {
-    (async () => {
-      try {
-        const settings = await chrome.storage.local.get(["selltanaUrl", "selltanaApiKey"]);
-        const baseUrl = settings.selltanaUrl || "http://localhost:3000";
-        const apiKey = settings.selltanaApiKey || "";
-
-        const response = await fetch(`${baseUrl}/api/drafts`, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "X-API-Key": apiKey,
-          },
-          body: JSON.stringify(message.payload),
-        });
-
-        if (!response.ok) {
-          const errorData = await response.json().catch(() => ({}));
-          throw new Error(errorData.error || `HTTP ${response.status}`);
-        }
-
-        const result = await response.json();
-        sendResponse({ success: true, data: result });
-      } catch (error) {
-        console.error("ResearchDeck: セルタナへの保存に失敗:", error);
-        sendResponse({ success: false, error: error.message });
-      }
-    })();
-    return true; // 非同期レスポンスのためチャネルを開いたままにする
   }
 });
 

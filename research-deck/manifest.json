@@ -44,7 +44,6 @@
     "https://sellingpartnerapi-fe.amazon.com/*",
     "https://sellercentral.amazon.co.jp/*",
     "https://store.shopping.yahoo.co.jp/*",
-    "https://www.amazon.co.jp/*",
-    "http://localhost:3000/*"
+    "https://www.amazon.co.jp/*"
   ]
 }

@@ -516,13 +516,6 @@ function renderDashboard(shopData, amazonData) {
 
       ${amazonSectionHtml}
 
-      <!-- セルタナ連携ボタン -->
-      <div class="rd-section rd-selltana-section">
-        <button class="rd-selltana-save-btn" id="rd-selltana-save-btn" type="button">
-          <span class="rd-selltana-btn-icon">◈</span>
-          <span class="rd-selltana-btn-text">セルタナに保存</span>
-        </button>
-      </div>
     </div>
   `;
 
@@ -797,79 +790,6 @@ function renderDashboard(shopData, amazonData) {
   if (extraPointInput) extraPointInput.addEventListener("input", updateCalculations);
   if (couponInput) couponInput.addEventListener("input", updateCalculations);
   if (couponPercentInput) couponPercentInput.addEventListener("input", updateCalculations);
-
-  // --- セルタナに保存ボタンのイベントリスナー ---
-  const selltanaSaveBtn = document.getElementById("rd-selltana-save-btn");
-  if (selltanaSaveBtn) {
-    selltanaSaveBtn.addEventListener("click", async () => {
-      // 送信中状態
-      selltanaSaveBtn.disabled = true;
-      const btnTextEl = selltanaSaveBtn.querySelector(".rd-selltana-btn-text");
-      const originalText = btnTextEl ? btnTextEl.textContent : "セルタナに保存";
-      if (btnTextEl) btnTextEl.textContent = "送信中...";
-
-      try {
-        // セルタナの設定を確認
-        const settings = await chrome.storage.local.get(["selltanaUrl", "selltanaApiKey"]);
-        if (!settings.selltanaUrl && !settings.selltanaApiKey) {
-          throw new Error("セルタナの接続設定が未設定です。拡張機能の設定ページから設定してください。");
-        }
-
-        // ペイロードの構築
-        const payload = {
-          product: {
-            name: document.title.split(' - ')[0].split('|')[0].trim() || '未設定',
-            asin: currentAmazonData?.asin || null,
-            janCode: shopData.janCode || null,
-            category: currentAmazonData?.categoryName || null,
-            imageUrl: currentAmazonData?.imageUrl || null,
-          },
-          listing: {
-            currentPrice: currentAmazonData?.amazonPrice || null,
-            feeCategory: currentAmazonData?.categoryName || null,
-            feeRate: currentAmazonData?.referralFeeRate || null,
-            fbaFee: currentAmazonData?.fbaFulfillmentFee || null,
-            fulfillmentChannel: 'FBA',
-            condition: 'New',
-          },
-          purchase: {
-            costPrice: shopData.price || 0,
-            pointsEarned: Math.abs(shopData.points || 0) + Math.abs(shopData.extraPoints || 0),
-            couponDiscount: Math.abs(shopData.coupon || 0),
-            purchaseSource: provider.siteName.includes('楽天') ? 'rakuten' : (provider.siteName.includes('Yahoo') || provider.siteName.includes('LOHACO') ? 'yahoo' : 'other'),
-            sourceUrl: window.location.href,
-            quantity: 1,
-            memo: null,
-          }
-        };
-
-        // backgroundに送信
-        const result = await chrome.runtime.sendMessage({ type: 'SAVE_TO_SELLTANA', payload });
-
-        if (result && result.success) {
-          // 成功
-          if (btnTextEl) btnTextEl.textContent = "✅ 保存しました";
-          selltanaSaveBtn.classList.add("rd-btn-success");
-          setTimeout(() => {
-            if (btnTextEl) btnTextEl.textContent = originalText;
-            selltanaSaveBtn.classList.remove("rd-btn-success");
-            selltanaSaveBtn.disabled = false;
-          }, 2000);
-        } else {
-          throw new Error(result?.error || "不明なエラー");
-        }
-      } catch (error) {
-        console.error("ResearchDeck: セルタナ保存エラー:", error);
-        if (btnTextEl) btnTextEl.textContent = "❌ 保存に失敗";
-        selltanaSaveBtn.classList.add("rd-btn-error");
-        setTimeout(() => {
-          if (btnTextEl) btnTextEl.textContent = originalText;
-          selltanaSaveBtn.classList.remove("rd-btn-error");
-          selltanaSaveBtn.disabled = false;
-        }, 3000);
-      }
-    });
-  }
 }
 
 function setupCopyClick(elementId) {
