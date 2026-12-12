@@ -44,9 +44,18 @@ class RakutenProvider extends BaseProvider {
               janCode = firstJanSku.articleNumber.value;
             }
           }
+          // 2026-12 時点の楽天のページでは、SKU を持たない商品の JAN と価格が
+          // itemInfoSku の直下（articleNumber・taxIncludedPrice）に入っている
+          if (!janCode && item.articleNumber) {
+            const value = typeof item.articleNumber === "object" ? item.articleNumber.value : item.articleNumber;
+            if (value && /^\d{8,14}$/.test(String(value))) janCode = String(value);
+          }
           // 価格の特定
           if (price === 0 && item.sku && item.sku.length > 0) {
             price = item.sku[0].taxIncludedPrice || 0;
+          }
+          if (price === 0 && item.taxIncludedPrice) {
+            price = Number(item.taxIncludedPrice) || 0;
           }
           
           // ポイント倍率から獲得予定ポイントを概算

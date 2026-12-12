@@ -38,7 +38,7 @@
   - LOHACO: JAN・価格（4,510円）・ポイント（288pt = 今すぐ利用 205pt ＋ 後日付与 83pt）・Amazon 側の情報が入った。ただし LOHACO の4個セットと、Amazon の1個の商品が同じ JAN で照合され、利益が大きくマイナスに出た。セット数の違いを考えない照合は、読み取りの不具合ではなく今の作りの限界（フェーズ3の改善候補）。
   - 楽天市場（スーパーDEAL）: 価格・ポイント倍率 2.3倍・追加ポイント 50%・Amazon 側の情報まで、すべて入った。
 - [x] 公開履歴から画像を消す（2026-12-12、案 A で実施）。`screenshot/`、`manual/`、`docs/output/`、`docs/images/backup_user_edits/`、`.DS_Store` を全履歴から削除した。マニュアル画像 03・04 は、URL 欄とアプリ ID を塗りつぶした版に全履歴で差し替えた。そのうえで GitHub に強制プッシュした（新しい最新コミットは `b495683`）。
-- [x] GitHub サポートの「Clear cached views」受付で、旧コミット `b12ae67` のキャッシュ削除を依頼し、チケットが作成された（2026-12-12）。
+- [x] GitHub サポートの「Clear cached views」受付で、旧コミット `b12ae67` のキャッシュ削除を依頼し、チケットが作成された（2026-12-12）。受付番号 #5140290（12-12 20:15 に受付確認の自動返信。回答はまだ）。
 - [ ] GitHub から完了の連絡が来たら、旧コミットの URL が開けなくなったかを確認する。
 - [x] `.DS_Store`（2つ）と `research-deck.zip` を Git の管理から外し、`.gitignore` に `*.zip` を追加（ファイル自体は手元に残してある）。※プッシュすると README の zip ダウンロードリンクが切れるので、プッシュ前に README を直すか、GitHub Releases に zip を置く。
 - [x] セルタナ連携を削除: ダッシュボードのボタン、オプション画面の設定欄、background の送信処理、関連 CSS、`http://localhost:3000/*` の権限。旧バージョンで保存された設定値は、更新時に自動で消す処理を追加した。
@@ -83,32 +83,54 @@
 
 ### フェーズ1: Amazon 側の設定（主にユーザー作業、手順は Claude が用意）
 
-- [ ] ソリューションプロバイダーポータルで公開アプリとしての設定を確認する。
-  - OAuth ログイン URI とリダイレクト URI（フェーズ2で作るサーバーの URL）を登録。
-  - 必要なロールが付いているか確認（Catalog・Listings Restrictions・Pricing・Fees を使うため、「商品の出品（Product Listing）」と「価格設定（Pricing）」が必要と見込む。**未確認**: 公式ドキュメントで API ごとの必要ロールを照合する）。
-- [ ] 下書き状態（draft）のアプリを他のセラーが承認できる条件（`version=beta` の扱い・人数の上限など）を公式ドキュメントで確認する（**未確認**）。
+**調査結果（2026-12-12）**
+
+- ポータルにあるアプリは2つだけ（どちらも下書き）: `NETSEA-Research-Tool`（ResearchDeck が今使っているのはこれ。netseea・rakuteeen・yahusyoo も同じアプリ）と `Sedlee AI`。**ResearchDeck 専用のアプリはない。**
+- NETSEA-Research-Tool の今の設定: ロールは Pricing・OrderManagement・AmazonFulfillment・ProductListing の4つ。OAuth ログイン URI とリダイレクト URI は空。
+- 必要なロール（公式「Role Mappings for SP-API Operations」で照合）: ResearchDeck が使う6つの操作（searchCatalogItems・getCatalogItem・getItemOffers・getCompetitivePricing・getMyFeesEstimateForASIN・getListingsRestrictions）は、**すべて「商品の出品（Product Listing）」1つで足りる**。getItemOffers・getCompetitivePricing は Pricing でも可、手数料見積もりは多くのロールのどれか1つで可。注文管理（OrderManagement）と FBA（AmazonFulfillment）は不要。
+- 承認の上限（公式「Authorization Limits」）: 掲載しない公開アプリは、出品者の OAuth 承認が **25件まで**。セラーアプリストアに掲載すれば上限なし。自己承認は10件まで。
+- 下書きのアプリは、承認 URL に `version=beta` を付ければ承認できる（公式「Website Authorization Workflow」）。下書きのまま使える期間や件数の別枠は、ドキュメントに記載なし（**不明**）。
+- リダイレクト URI は登録したものにしか戻らない。省略すると1つ目の登録 URI が使われる。state による CSRF 対策が必須。
+- 承認メールの条件（emery-mart-notes）: 出品者に提供する公開アプリはセラーアプリストアに掲載すること。
+
+**決めること**
+
+- [x] ResearchDeck 専用のアプリを新しく作った（2026-12-12、下書き）。アプリ ID `amzn1.sp.solution.a1436006-1013-46fb-b856-4bc2e97ba5e5`。
+  - ロール: 価格（Pricing）・商品の出品（Product Listing）。出品者向けのみ。RDT は「委譲しない」。
+  - OAuth ログイン URI: `https://emery-auth.selltana.workers.dev/researchdeck/login`
+  - OAuth リダイレクト URI: `https://emery-auth.selltana.workers.dev/researchdeck/callback`
+  - 中継は emery-auth を流用する（出品者の情報をサーバーに保存しない作り）。この2つの URL は、フェーズ2で emery-auth に `RESEARCHDECK_*` の設定を足すまで動かない。URL に selltana が入るのが気になれば、独自ドメインに移して登録を書き換える。
+- [ ] このアプリのクライアント ID とシークレットの置き場所を決める（シークレットは emery-auth の Worker シークレットだけに置き、拡張機能にもファイルにも入れない）。
+- [ ] 下書きのまま25件まで配るか、セラーアプリストアに掲載するか。
 - [ ] LWA Client Secret の定期ローテーション（Amazon は一定期間ごとの更新を求めている）の運用方法を決める。
 - [ ] Amazon のデータ保護ポリシー（DPP）と利用規約（AUP）の要件を一覧化し、サーバー設計に反映する。
 
-### フェーズ2: 認証サーバーの構築（Cloudflare Workers を想定）
+### フェーズ2: 認証の中継（emery-auth を流用）
 
-役割は「Client Secret と各ユーザーのリフレッシュトークンをサーバーに閉じ込め、拡張機能には有効期限1時間のアクセストークンだけを渡す」こと。SP-API への通信自体は今までどおり拡張機能から直接行うので、サーバーの負荷と費用は小さい。
+役割は「Client Secret をサーバーに閉じ込め、拡張機能には有効期限1時間のアクセストークンだけを渡す」こと。SP-API への通信自体は今までどおり拡張機能から直接行うので、サーバーの負荷と費用は小さい。
 
-**要再検討（2026-12-12 判明）**: Sedlee AI 用にすでに作った中継サーバー `SedleeAI/emery-auth`（Cloudflare Workers）は「サーバーに出品者の情報を保存しない」作りで、11-27 のケース返信で Amazon にもそう伝えている（`~/dev/emery-mart-notes/sp-api-app-and-auth-relay.md`）。ResearchDeck もリフレッシュトークンをサーバーに保存する作りにすると、その申告と食い違い、プロフィールの申告を直す必要が出る。emery-auth と同じく、トークンは利用者の端末（拡張機能の保存領域）に置き、サーバーは交換の中継だけにする案を第一候補にする。また、掲載していない公開アプリを許可できるセラーは合計25件までという上限がある（同ノート）。
+**経緯（2026-12-12、下の決定で解決）**: Sedlee AI 用にすでに作った中継サーバー `SedleeAI/emery-auth`（Cloudflare Workers）は「サーバーに出品者の情報を保存しない」作りで、11-27 のケース返信で Amazon にもそう伝えている（`~/dev/emery-mart-notes/sp-api-app-and-auth-relay.md`）。ResearchDeck もリフレッシュトークンをサーバーに保存する作りにすると、その申告と食い違い、プロフィールの申告を直す必要が出る。emery-auth と同じく、トークンは利用者の端末（拡張機能の保存領域）に置き、サーバーは交換の中継だけにする案を第一候補にする。また、掲載していない公開アプリを許可できるセラーは合計25件までという上限がある（同ノート）。
 
-- [ ] `/oauth/start`: state を発行してセラーセントラルの承認画面へリダイレクト。
-- [ ] `/oauth/callback`: 認可コードをリフレッシュトークンに交換し、暗号化して保存（D1 または KV）。出品者 ID（`selling_partner_id`）も同時に受け取るので、ユーザーの手入力は不要になる。
-- [ ] `/token`: 拡張機能のセッション情報を確認してアクセストークンを返す。
-- [ ] `/disconnect`: 連携解除と保存データの削除。
-- [ ] 拡張機能との受け渡しは `chrome.identity.launchWebAuthFlow` を使う（拡張機能 ID を固定するためマニフェストに `key` を設定）。
-- [ ] セキュリティ: 保存データの暗号化、秘密情報をログに出さない、レート制限、アクセス記録、障害・漏えい時の対応手順。
+**決定（2026-12-12）**: 新しいサーバーは作らず、emery-auth（`~/dev/SedleeAI/emery-auth`）に ResearchDeck を足す。emery-auth はアプリ名で設定を切り替える作りなので、**コードの変更は不要で、設定だけ足せばよい**。リフレッシュトークンは利用者の拡張機能（chrome.storage）に置き、サーバーには何も保存しない。
+
+流れ: 拡張機能が `chrome.identity.launchWebAuthFlow` で `/researchdeck/start?state=…` を開く → セラーセントラルで承認 → `/researchdeck/callback` で認可コードをリフレッシュトークンに交換 → `https://<拡張機能ID>.chromiumapp.org/?state&refresh_token&selling_partner_id` に戻す → 拡張機能が保存。1時間ごとに `POST /researchdeck/token` でアクセストークンに換える。出品者 ID も一緒に返るので、利用者の手入力は要らなくなる。
+
+- [x] `wrangler.jsonc` に `RESEARCHDECK_*` の設定を足した（アプリ ID・戻り先・表示名・beta）。テストを1件足し、16件すべて成功。README も更新。いずれも SedleeAI リポジトリで未コミット。
+- [x] 新アプリのクライアント ID（`amzn1.application-oa2-client.4eb48dd1…`）を `RESEARCHDECK_CLIENT_ID` に入れ、シークレットはユーザーが `wrangler secret put` で登録した（2026-12-12）。
+- [x] `npx wrangler deploy` で公開した（2026-12-12、版 `bd553509`）。確認: `/researchdeck/start` は新アプリの同意画面（`version=beta`）へ、`/sedlee/start` は今までどおり Sedlee AI の同意画面へ送る。`/researchdeck/token` に偽のトークンを送ると `invalid_grant`（クライアント ID とシークレットの組は正しい）。
+- [ ] 戻り先の拡張機能 ID: いまは手元で読み込んだ開発版の ID（`ipjeedeonnfganpcicpaojcafcpjicba`、フォルダの場所から決まる）。Chrome ウェブストアに上げて ID が決まったら、ストアの公開鍵をマニフェストの `key` に入れて開発版も同じ ID にそろえ、`RESEARCHDECK_RETURN_URL` を書き換える。
+- [ ] `launchWebAuthFlow` の画面で、普段の Chrome のセラーセントラルのログインがそのまま使えるか（**未確認**、フェーズ3で試す）。
 
 ### フェーズ3: 拡張機能の改修
 
-- [ ] オプション画面を「Amazon と連携する」ボタン中心に作り直し、4つのキーの手入力を廃止。旧バージョンで保存されたキーは削除する移行処理を入れる。
-- [ ] `lib/sp-api-client.js` のトークン取得をサーバー経由に変更。未連携・権限不足・連携切れ・レート制限（429）のときの表示を整える。
-- [ ] マニフェスト整理: アイコン追加、`identity` 権限追加、不要な権限の削除、説明文の更新、バージョンを 2.0.0 に。
-- [ ] フェーズ0で見つかった抽出処理の不具合を修正。
+- [x] オプション画面を「Amazonと連携する」ボタン中心に作り直し、4つのキーの手入力を廃止（2026-12-12）。連携中は出品者ID・連携日・「接続を確認する」「連携を解除する」を出す。旧版（自分の開発者キーを入れる方式）の値は、更新時に消す（旧トークンは別アプリのものなので連携し直しが要る）。
+- [x] `lib/sp-api-client.js` のトークン取得を emery-auth 経由に変更。`chrome.identity.launchWebAuthFlow` で承認し、state を照合。連携が取り消されたとき（`invalid_grant`）は「連携が切れています」と案内する。未連携のときもダッシュボードで案内する。
+- [x] マニフェスト: `identity` 権限を追加、`api.amazon.com` を外して emery-auth を追加、説明文を更新、バージョンを 2.0.0 に。**アイコンはまだ**（フェーズ5の素材と一緒に作る）。
+- [x] 楽天の JAN と価格: SKU のない商品で `itemInfoSku` 直下の `articleNumber`・`taxIncludedPrice` を読むように修正（実際のページで形を確認）。
+- [x] ユーザーの Chrome で、新しい ResearchDeck アプリ（下書き・`version=beta`）を実際に承認できた（2026-12-12）。設定画面に出品者ID と連携日が出て、「接続を確認する」も成功（emery-auth 経由のトークン取得まで通った）。
+- [x] 連携後に、楽天（スーパーDEAL）のダッシュボードで Amazon 側の情報（ASIN・手数料・出品可能・ランキング・販売数の目安）が出た（2026-12-12）。Yahoo!・LOHACO・Amazon は新方式ではまだ見ていない。
+- [ ] レート制限（429）のときの表示（今は3回まで待って再試行し、だめならエラー表示。文言の見直しは後回し）。
+- [ ] LOHACO などのセット商品と Amazon の単品が同じ JAN で照合される問題（フェーズ0で発見）。
 
 ### フェーズ4: 公開用の文書
 

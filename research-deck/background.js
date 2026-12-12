@@ -11,8 +11,21 @@ importScripts("lib/sp-api-client.js", "lib/sales-estimator.js");
 
 // --- インストール・更新時の後片付け ---
 // 公開版で削除したセルタナ連携の設定値が旧バージョンから残っている場合に削除する
-chrome.runtime.onInstalled.addListener(() => {
+// 旧版（利用者が自分の開発者キーを入れる方式）の値も消す。旧版のリフレッシュトークンは別のアプリのものなので、
+// 新しい連携方式では使えない。その場合は連携し直してもらう。
+chrome.runtime.onInstalled.addListener(async () => {
   chrome.storage.local.remove(["selltanaUrl", "selltanaApiKey"]);
+  const legacy = await chrome.storage.local.get(["sp_client_id", "sp_client_secret"]);
+  if (legacy.sp_client_id || legacy.sp_client_secret) {
+    await chrome.storage.local.remove([
+      "sp_client_id",
+      "sp_client_secret",
+      "sp_refresh_token",
+      "sp_seller_id",
+      "sp_access_token",
+      "sp_token_expires_at",
+    ]);
+  }
 });
 
 // ============================================================
@@ -45,6 +58,35 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
           error: err.message,
         });
       });
+    return true;
+  }
+
+  // Amazon と連携する（設定画面から）
+  if (message.type === "CONNECT_AMAZON") {
+    connectAmazon()
+      .then((result) => sendResponse({ success: true, sellerId: result.sellerId }))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  // 連携を解除する（設定画面から）
+  if (message.type === "DISCONNECT_AMAZON") {
+    disconnectAmazon()
+      .then(() => sendResponse({ success: true }))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  // 連携の状態（設定画面の表示用）
+  if (message.type === "GET_CONNECTION_STATUS") {
+    chrome.storage.local
+      .get(["sp_seller_id", "sp_connected_at"])
+      .then((data) => sendResponse({
+        connected: Boolean(data.sp_seller_id),
+        sellerId: data.sp_seller_id || null,
+        connectedAt: data.sp_connected_at || null,
+      }))
+      .catch(() => sendResponse({ connected: false }));
     return true;
   }
 
@@ -89,7 +131,7 @@ async function handleFetchAmazonData(janCode, asin = null) {
   } catch (err) {
     return {
       success: false,
-      error: `認証エラー: ${err.message}`,
+      error: err.message === "SP-API_REAUTH_REQUIRED" ? err.message : `認証エラー: ${err.message}`,
     };
   }
 
@@ -368,7 +410,7 @@ async function handleTestConnection() {
   if (!credentials) {
     return {
       success: false,
-      error: "認証情報が保存されていません。すべてのフィールドを入力してください。",
+      error: "Amazonと連携していません。「Amazonと連携する」を押してください。",
     };
   }
 
@@ -379,7 +421,7 @@ async function handleTestConnection() {
     if (accessToken) {
       return {
         success: true,
-        message: "SP-APIへの接続に成功しました！",
+        message: "Amazonとの接続を確認しました。",
       };
     } else {
       return {
@@ -390,7 +432,9 @@ async function handleTestConnection() {
   } catch (err) {
     return {
       success: false,
-      error: `接続テスト失敗: ${err.message}`,
+      error: err.message === "SP-API_REAUTH_REQUIRED"
+        ? "Amazonとの連携が切れています。もう一度「Amazonと連携する」を押してください。"
+        : `接続テスト失敗: ${err.message}`,
     };
   }
 }

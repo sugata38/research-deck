@@ -1,8 +1,8 @@
 {
   "manifest_version": 3,
   "name": "ResearchDeck",
-  "version": "1.2.7",
-  "description": "楽天市場の商品ページから実質仕入れ値を自動計算し、SP-API経由でAmazonの利益・出品可否・販売数を分析する個人リサーチツール",
+  "version": "2.0.0",
+  "description": "楽天市場・Yahoo!ショッピングなどの商品ページで実質の仕入れ値を計算し、Amazonでの利益・出品できるかどうか・販売数の目安を表示します",
   "content_scripts": [
     {
       "matches": [
@@ -37,10 +37,11 @@
   "action": {},
   "options_page": "options.html",
   "permissions": [
-    "storage"
+    "storage",
+    "identity"
   ],
   "host_permissions": [
-    "https://api.amazon.com/*",
+    "https://emery-auth.selltana.workers.dev/*",
     "https://sellingpartnerapi-fe.amazon.com/*",
     "https://sellercentral.amazon.co.jp/*",
     "https://store.shopping.yahoo.co.jp/*",

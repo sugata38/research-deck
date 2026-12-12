@@ -200,6 +200,10 @@ function renderDashboard(shopData, amazonData) {
            <span class="rd-alert-icon">⚠️</span>
            <span>${amazonData.error === "PRODUCT_NOT_FOUND"
              ? "Amazon上に該当商品が見つかりませんでした"
+             : amazonData.error === "SP-API_NOT_CONFIGURED"
+             ? "Amazonと連携していません。右上の歯車から設定画面を開き、「Amazonと連携する」を押してください"
+             : amazonData.error === "SP-API_REAUTH_REQUIRED"
+             ? "Amazonとの連携が切れています。右上の歯車から設定画面を開き、もう一度「Amazonと連携する」を押してください"
              : `価格取得エラー: ${amazonData.error || amazonData.pricingError}`}</span>
          </div>`
       : "";

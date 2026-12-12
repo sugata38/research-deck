@@ -242,3 +242,23 @@ body {
   background: linear-gradient(90deg, transparent, #3a3630, transparent);
   margin: 32px 0;
 }
+
+/* --- Amazon との連携の状態 --- */
+.rd-connection-state {
+  font-size: 14px;
+  color: #2c2c2c;
+}
+
+.rd-connection-state.rd-connected {
+  color: #4f6b3f;
+  font-weight: 600;
+}
+
+.rd-form-actions + .rd-form-actions {
+  margin-top: 12px;
+}
+
+/* hidden 属性を、display を指定したクラスより優先する */
+[hidden] {
+  display: none !important;
+}

@@ -7,93 +7,145 @@
 // --- SP-API の基本設定 ---
 // Far East リージョン（日本）のエンドポイント
 const SP_API_ENDPOINT = "https://sellingpartnerapi-fe.amazon.com";
-// LWA（Login with Amazon）トークン取得用エンドポイント
-const LWA_TOKEN_ENDPOINT = "https://api.amazon.com/auth/o2/token";
 // 日本のマーケットプレイスID
 const MARKETPLACE_ID_JP = "A1VC38T7YXB528";
+
+// --- 認証の中継サーバー（Emery Mart の emery-auth） ---
+// LWA のクライアントシークレットはこのサーバーにだけ置き、拡張機能には入れない。
+// サーバーは何も保存しない。出品者のリフレッシュトークンはこの拡張機能の保存領域（chrome.storage.local）にだけ置く。
+const AUTH_RELAY = "https://emery-auth.selltana.workers.dev/researchdeck";
 
 // ============================================================
 // トークン管理
 // ============================================================
 
 /**
- * chrome.storage.local からSP-API認証情報を取得する
- * Options Pageで保存された値を読み出す
+ * chrome.storage.local から連携情報を取得する
+ * 設定画面の「Amazonと連携する」で保存された値を読み出す
  *
- * @returns {Promise<Object|null>} 認証情報オブジェクト、未設定ならnull
+ * @returns {Promise<Object|null>} { refreshToken, sellerId }、未連携ならnull
  */
 async function getCredentials() {
-  const data = await chrome.storage.local.get([
-    "sp_client_id",
-    "sp_client_secret",
-    "sp_refresh_token",
-    "sp_seller_id",
-  ]);
-
-  // 必須項目がすべて揃っているかチェック
-  if (!data.sp_client_id || !data.sp_client_secret || !data.sp_refresh_token || !data.sp_seller_id) {
+  const data = await chrome.storage.local.get(["sp_refresh_token", "sp_seller_id"]);
+  if (!data.sp_refresh_token || !data.sp_seller_id) {
     return null;
   }
-
   return {
-    clientId: data.sp_client_id,
-    clientSecret: data.sp_client_secret,
     refreshToken: data.sp_refresh_token,
     sellerId: data.sp_seller_id,
   };
 }
 
 /**
- * LWAリフレッシュトークンを使ってアクセストークンを取得する
- * アクセストークンは1時間有効。期限切れ前に自動更新する。
+ * リフレッシュトークンをアクセストークンに換える（中継サーバー経由）
+ * アクセストークンは1時間有効。期限の5分前までは保存済みのものを使う。
  *
- * @param {Object} credentials - 認証情報 { clientId, clientSecret, refreshToken }
+ * @param {Object} credentials - 連携情報 { refreshToken }
  * @returns {Promise<string>} アクセストークン文字列
- * @throws {Error} トークン取得に失敗した場合
+ * @throws {Error} 取得に失敗した場合。連携が取り消されていれば message は "SP-API_REAUTH_REQUIRED"
  */
 async function fetchAccessToken(credentials) {
-  // キャッシュされたトークンがまだ有効か確認
   const cached = await chrome.storage.local.get(["sp_access_token", "sp_token_expires_at"]);
   if (cached.sp_access_token && cached.sp_token_expires_at) {
-    const now = Date.now();
-    // 有効期限の5分前までなら再利用（余裕を持たせる）
-    if (now < cached.sp_token_expires_at - 5 * 60 * 1000) {
+    if (Date.now() < cached.sp_token_expires_at - 5 * 60 * 1000) {
       return cached.sp_access_token;
     }
   }
 
-  // トークンの新規取得
-  console.log("ResearchDeck: LWAアクセストークンを取得中...");
-
-  const response = await fetch(LWA_TOKEN_ENDPOINT, {
+  const response = await fetch(`${AUTH_RELAY}/token`, {
     method: "POST",
-    headers: {
-      "Content-Type": "application/x-www-form-urlencoded",
-    },
-    body: new URLSearchParams({
-      grant_type: "refresh_token",
-      refresh_token: credentials.refreshToken,
-      client_id: credentials.clientId,
-      client_secret: credentials.clientSecret,
-    }),
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ refresh_token: credentials.refreshToken }),
   });
 
-  if (!response.ok) {
-    const errorBody = await response.text();
-    throw new Error(`LWAトークン取得失敗 (HTTP ${response.status}): ${errorBody}`);
+  let body = {};
+  try {
+    body = await response.json();
+  } catch {
+    body = {};
   }
 
-  const tokenData = await response.json();
+  if (!response.ok || !body.access_token) {
+    // 出品者がセラーセントラルで連携を取り消した、またはトークンが無効になった
+    if (response.status === 401 && (body.error === "invalid_grant" || body.error === "unauthorized_client")) {
+      await chrome.storage.local.remove(["sp_access_token", "sp_token_expires_at"]);
+      throw new Error("SP-API_REAUTH_REQUIRED");
+    }
+    throw new Error(`アクセストークンの取得に失敗しました (HTTP ${response.status}${body.error ? `: ${body.error}` : ""})`);
+  }
 
-  // トークンをキャッシュに保存（expires_in は秒数で返される）
-  const expiresAt = Date.now() + tokenData.expires_in * 1000;
+  const expiresIn = Number(body.expires_in) || 3600;
   await chrome.storage.local.set({
-    sp_access_token: tokenData.access_token,
-    sp_token_expires_at: expiresAt,
+    sp_access_token: body.access_token,
+    sp_token_expires_at: Date.now() + expiresIn * 1000,
   });
+  return body.access_token;
+}
 
-  console.log("ResearchDeck: アクセストークンを取得しました");
-  return tokenData.access_token;
+// ============================================================
+// Amazon との連携（OAuth）
+// ============================================================
+
+/** CSRF 対策の state（URL に使える英数字 43 文字） */
+function createOAuthState() {
+  const bytes = crypto.getRandomValues(new Uint8Array(32));
+  return btoa(String.fromCharCode(...bytes)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+/**
+ * セラーセントラルの承認画面を開き、承認されたらリフレッシュトークンと出品者IDを保存する
+ * 流れ: 中継サーバー /start → セラーセントラルで承認 → 中継サーバー /callback → https://<拡張機能ID>.chromiumapp.org/
+ *
+ * @returns {Promise<{sellerId: string}>}
+ */
+async function connectAmazon() {
+  const state = createOAuthState();
+  const startUrl = `${AUTH_RELAY}/start?state=${encodeURIComponent(state)}`;
+
+  let redirectedTo;
+  try {
+    redirectedTo = await chrome.identity.launchWebAuthFlow({ url: startUrl, interactive: true });
+  } catch (err) {
+    // 利用者がウィンドウを閉じた場合もここに来る
+    throw new Error(`承認が完了しませんでした（${err.message}）`);
+  }
+
+  const result = new URL(redirectedTo);
+  const params = result.searchParams;
+  if (params.get("state") !== state) {
+    throw new Error("承認の確認に失敗しました（state が一致しません）。もう一度お試しください。");
+  }
+  const error = params.get("error");
+  if (error === "denied") throw new Error("セラーセントラルで承認されませんでした。");
+  if (error) throw new Error(`承認に失敗しました（${error}）。時間をおいてもう一度お試しください。`);
+
+  const refreshToken = params.get("refresh_token") || "";
+  const sellerId = params.get("selling_partner_id") || "";
+  if (!refreshToken.startsWith("Atzr|") || !sellerId) {
+    throw new Error("承認の結果を受け取れませんでした。もう一度お試しください。");
+  }
+
+  await chrome.storage.local.remove(["sp_access_token", "sp_token_expires_at"]);
+  await chrome.storage.local.set({
+    sp_refresh_token: refreshToken,
+    sp_seller_id: sellerId,
+    sp_connected_at: Date.now(),
+  });
+  return { sellerId };
+}
+
+/**
+ * 連携を解除する（この拡張機能に保存したトークンを消す）
+ * Amazon 側の承認の取り消しは、出品者がセラーセントラルの「アプリとサービス → アプリの管理」で行う
+ */
+async function disconnectAmazon() {
+  await chrome.storage.local.remove([
+    "sp_refresh_token",
+    "sp_seller_id",
+    "sp_connected_at",
+    "sp_access_token",
+    "sp_token_expires_at",
+  ]);
 }
 
 // ============================================================

@@ -1,138 +1,116 @@
 // ============================================================
 // ResearchDeck - Options Page ロジック
-// SP-API認証情報の保存・読み込み・接続テスト
+// Amazon との連携（OAuth）・接続の確認・連携の解除
 // ============================================================
 
 // --- DOM要素の参照 ---
-const form = document.getElementById("rd-settings-form");
-const clientIdInput = document.getElementById("rd-client-id");
-const clientSecretInput = document.getElementById("rd-client-secret");
-const refreshTokenInput = document.getElementById("rd-refresh-token");
-const sellerIdInput = document.getElementById("rd-seller-id");
-const saveBtn = document.getElementById("rd-save-btn");
+const stateText = document.getElementById("rd-connection-state");
+const connectBtn = document.getElementById("rd-connect-btn");
 const testBtn = document.getElementById("rd-test-btn");
+const disconnectBtn = document.getElementById("rd-disconnect-btn");
+const disconnectHint = document.getElementById("rd-disconnect-hint");
 const statusDiv = document.getElementById("rd-status");
 
+// ============================================================
+// 表示の更新
+// ============================================================
 
-// ============================================================
-// ページ読み込み時に保存済みの設定を復元
-// ============================================================
+/** 連携の状態を読み直して、表示とボタンを切り替える */
+async function refreshConnectionState() {
+  let status = { connected: false };
+  try {
+    status = await chrome.runtime.sendMessage({ type: "GET_CONNECTION_STATUS" });
+  } catch (err) {
+    console.error("ResearchDeck: 連携の状態を読み込めませんでした -", err);
+  }
+
+  if (status && status.connected) {
+    const since = status.connectedAt ? `（${new Date(status.connectedAt).toLocaleDateString("ja-JP")} に連携）` : "";
+    stateText.textContent = `連携しています。出品者ID: ${status.sellerId}${since}`;
+    stateText.classList.add("rd-connected");
+    connectBtn.textContent = "連携し直す";
+    testBtn.hidden = false;
+    disconnectBtn.hidden = false;
+    disconnectHint.hidden = false;
+  } else {
+    stateText.textContent = "まだ連携していません。";
+    stateText.classList.remove("rd-connected");
+    connectBtn.textContent = "Amazonと連携する";
+    testBtn.hidden = true;
+    disconnectBtn.hidden = true;
+    disconnectHint.hidden = true;
+  }
+}
 
 document.addEventListener("DOMContentLoaded", async () => {
+  // 設定ファイル（manifest.json）のバージョンをフッターに自動反映
+  const versionSpan = document.getElementById("rd-version");
+  const manifestData = chrome.runtime.getManifest();
+  if (versionSpan && manifestData.version) {
+    versionSpan.textContent = `v${manifestData.version}`;
+  }
+  await refreshConnectionState();
+});
+
+// ============================================================
+// 連携する
+// ============================================================
+
+connectBtn.addEventListener("click", async () => {
+  connectBtn.disabled = true;
+  showStatus("セラーセントラルの画面で ResearchDeck を承認してください…", "info");
   try {
-    const data = await chrome.storage.local.get([
-      "sp_client_id",
-      "sp_client_secret",
-      "sp_refresh_token",
-      "sp_seller_id",
-    ]);
-
-    // 保存済みの値をフォームに反映
-    if (data.sp_client_id) clientIdInput.value = data.sp_client_id;
-    if (data.sp_client_secret) clientSecretInput.value = data.sp_client_secret;
-    if (data.sp_refresh_token) refreshTokenInput.value = data.sp_refresh_token;
-    if (data.sp_seller_id) sellerIdInput.value = data.sp_seller_id;
-
-    // 設定ファイル（manifest.json）のバージョンをフッターに自動反映
-    const manifestData = chrome.runtime.getManifest();
-    const versionSpan = document.getElementById("rd-version");
-    if (versionSpan && manifestData.version) {
-      versionSpan.textContent = `v${manifestData.version}`;
+    const result = await chrome.runtime.sendMessage({ type: "CONNECT_AMAZON" });
+    if (result && result.success) {
+      showStatus("Amazon と連携しました。", "success");
+    } else {
+      showStatus(result && result.error ? result.error : "連携できませんでした。", "error");
     }
   } catch (err) {
-    console.error("ResearchDeck: 設定の読み込みに失敗しました -", err);
-  }
-});
-
-// ============================================================
-// 保存処理
-// ============================================================
-
-form.addEventListener("submit", async (e) => {
-  e.preventDefault();
-
-  // 入力値を取得（前後の空白を除去）
-  const clientId = clientIdInput.value.trim();
-  const clientSecret = clientSecretInput.value.trim();
-  const refreshToken = refreshTokenInput.value.trim();
-  const sellerId = sellerIdInput.value.trim();
-
-  // --- バリデーション（入力チェック） ---
-  if (!clientId || !clientSecret || !refreshToken || !sellerId) {
-    showStatus("すべてのフィールドを入力してください。", "error");
-    return;
-  }
-
-  // 保存ボタンを無効化（二重送信防止）
-  saveBtn.disabled = true;
-  saveBtn.textContent = "保存中...";
-
-  try {
-    // chrome.storage.local に保存
-    await chrome.storage.local.set({
-      sp_client_id: clientId,
-      sp_client_secret: clientSecret,
-      sp_refresh_token: refreshToken,
-      sp_seller_id: sellerId,
-    });
-
-    // 古いキャッシュトークンをクリア（新しい認証情報で再取得するため）
-    await chrome.storage.local.remove(["sp_access_token", "sp_token_expires_at"]);
-
-    showStatus("✅ 設定を保存しました。楽天の商品ページを再読み込みすると反映されます。", "success");
-  } catch (err) {
-    showStatus(`❌ 保存に失敗しました: ${err.message}`, "error");
+    showStatus(`連携できませんでした: ${err.message}`, "error");
   } finally {
-    saveBtn.disabled = false;
-    saveBtn.textContent = "保存する";
+    connectBtn.disabled = false;
+    await refreshConnectionState();
   }
 });
 
 // ============================================================
-// 接続テスト
+// 接続を確認する
 // ============================================================
 
 testBtn.addEventListener("click", async () => {
-  // 未保存の入力値がある場合は先に保存を促す
-  const clientId = clientIdInput.value.trim();
-  const clientSecret = clientSecretInput.value.trim();
-  const refreshToken = refreshTokenInput.value.trim();
-  const sellerId = sellerIdInput.value.trim();
-
-  if (!clientId || !clientSecret || !refreshToken || !sellerId) {
-    showStatus("接続テストの前に、すべてのフィールドを入力して保存してください。", "error");
-    return;
-  }
-
-  // テストボタンを無効化
   testBtn.disabled = true;
-  testBtn.textContent = "テスト中...";
-  showStatus("🔄 SP-APIへの接続をテストしています...", "info");
-
+  showStatus("Amazon への接続を確認しています…", "info");
   try {
-    // まず現在の入力値を保存
-    await chrome.storage.local.set({
-      sp_client_id: clientId,
-      sp_client_secret: clientSecret,
-      sp_refresh_token: refreshToken,
-      sp_seller_id: sellerId,
-    });
-    // 古いトークンキャッシュをクリア
-    await chrome.storage.local.remove(["sp_access_token", "sp_token_expires_at"]);
-
-    // Service Workerに接続テストをリクエスト
     const result = await chrome.runtime.sendMessage({ type: "TEST_SP_API_CONNECTION" });
-
     if (result && result.success) {
-      showStatus(`✅ ${result.message}`, "success");
+      showStatus(result.message, "success");
     } else {
-      showStatus(`❌ ${result.error || "接続に失敗しました"}`, "error");
+      showStatus(result && result.error ? result.error : "接続を確認できませんでした。", "error");
     }
   } catch (err) {
-    showStatus(`❌ テスト中にエラーが発生しました: ${err.message}`, "error");
+    showStatus(`確認中にエラーが発生しました: ${err.message}`, "error");
   } finally {
     testBtn.disabled = false;
-    testBtn.textContent = "接続テスト";
+    await refreshConnectionState();
+  }
+});
+
+// ============================================================
+// 連携を解除する
+// ============================================================
+
+disconnectBtn.addEventListener("click", async () => {
+  if (!confirm("このブラウザに保存した Amazon との連携の情報を消します。よろしいですか？")) return;
+  disconnectBtn.disabled = true;
+  try {
+    await chrome.runtime.sendMessage({ type: "DISCONNECT_AMAZON" });
+    showStatus("連携を解除しました。", "success");
+  } catch (err) {
+    showStatus(`解除できませんでした: ${err.message}`, "error");
+  } finally {
+    disconnectBtn.disabled = false;
+    await refreshConnectionState();
   }
 });
 
@@ -149,8 +127,6 @@ testBtn.addEventListener("click", async () => {
 function showStatus(message, type) {
   statusDiv.textContent = message;
   statusDiv.hidden = false;
-
-  // タイプに応じてスタイルを切り替え
   statusDiv.className = `rd-status rd-status-${type}`;
 
   // 成功メッセージは5秒後に自動で消す
