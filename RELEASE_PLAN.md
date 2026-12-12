@@ -157,7 +157,9 @@
 - [x] 使っていないホスト権限（`sellercentral.amazon.co.jp`・`store.shopping.yahoo.co.jp`・`www.amazon.co.jp`）を外した。これらのページはコンテンツスクリプトの対象なので、動作は変わらない。
 - [x] 提出用の zip（`store/research-deck-2.0.0.zip`、git の管理外）。
 - [ ] 「限定公開」で提出（提出はユーザーの承認を得てから）。公開範囲は招待した出品者だけ（フェーズ4の決定）。
-- [ ] 「テスト手順」タブの入力。
+- [x] 「テスト手順」タブの入力。連絡先メールアドレス（emerymart2021@gmail.com）を設定して確認。
+- [x] 審査に提出（2026-12-13 0:46、ステータス「審査待ち」）。「合格後に自動で公開」は外した（手動で公開。合格後30日以内に公開しないと期限切れ）。
+- [ ] 審査の合格後: SedleeAI の `chore/emery-auth-researchdeck` が main にマージ済みかを確かめてから、手動で公開する。
 - [ ] 公開後: ストア版で連携を確かめる。
 - [ ] SedleeAI の `chore/emery-auth-researchdeck` を main へマージ（しないと、ほかのブランチから deploy したときに ResearchDeck の設定が消える）。
 
