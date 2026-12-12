@@ -120,6 +120,20 @@ function calculateTaxExcludedPrice(price, categoryName) {
 }
 
 /**
+ * ポイント計算の元になる税抜価格（クーポン適用後）を返す
+ * - 楽天: クーポンを引いた税込価格から税抜価格を出す（従来どおり）
+ * - Yahoo!ショッピング等: 税抜価格からクーポン額を引く。
+ *   2026-12 に注文確認画面で確かめた: 129,800円（税抜 118,000円）・クーポン 67,300円 → 付与の元は 50,700円（5% = 2,535pt）
+ */
+function calculatePointBasePrice(price, coupon, categoryName) {
+  if (!price || price <= 0) return 0;
+  if (provider && provider.siteName.includes("楽天")) {
+    return calculateTaxExcludedPrice(Math.max(0, price - coupon), categoryName);
+  }
+  return Math.max(0, calculateTaxExcludedPrice(price, categoryName) - (coupon || 0));
+}
+
+/**
  * クーポン適用後のショップ獲得ポイントを計算する
  */
 function calculateShopPoints(price, coupon, rawPoints, pointRate, categoryName) {
@@ -139,8 +153,11 @@ function calculateShopPoints(price, coupon, rawPoints, pointRate, categoryName) 
     
     return cardPoints + otherPoints;
   } else {
-    // Yahoo!ショッピング等の場合は従来通り比例計算
-    return Math.floor(rawPoints * (discountedPrice / price));
+    // Yahoo!ショッピング等: ページの獲得ポイント（クーポン前）を、ポイントの元になる税抜価格の比で縮める
+    const fullBase = calculateTaxExcludedPrice(price, categoryName);
+    if (fullBase <= 0) return 0;
+    const base = calculatePointBasePrice(price, coupon, categoryName);
+    return Math.floor(rawPoints * (base / fullBase));
   }
 }
 
@@ -670,7 +687,7 @@ function renderDashboard(shopData, amazonData) {
     }
 
     const categoryName = (currentAmazonData && currentAmazonData.categoryName) || "";
-    const taxExcludedPrice = calculateTaxExcludedPrice(discountedPrice, categoryName);
+    const taxExcludedPrice = calculatePointBasePrice(shopData.price, totalCouponValue, categoryName);
     const extraPoints = Math.floor(taxExcludedPrice * (extraPointRate / 100));
 
     const taxExcludedInfoEl = document.getElementById("rd-tax-excluded-info");
@@ -959,7 +976,7 @@ async function fetchAndRenderAmazonData(shopData) {
         }
       } else {
         const discountedPrice = Math.max(0, shopData.price - shopData.coupon);
-        shopData.taxExcludedPrice = calculateTaxExcludedPrice(discountedPrice, result.data.categoryName);
+        shopData.taxExcludedPrice = calculatePointBasePrice(shopData.price, shopData.coupon, result.data.categoryName);
         
         const discountedPoints = calculateShopPoints(shopData.price, shopData.coupon, shopData.rawPoints, shopData.pointRate, result.data.categoryName);
         shopData.points = discountedPoints; 
@@ -1127,7 +1144,7 @@ async function initializeDetailPage() {
       if (updated) {
         const categoryName = (currentAmazonData && currentAmazonData.categoryName) || "";
         const discountedPrice = Math.max(0, shopData.price - shopData.coupon);
-        shopData.taxExcludedPrice = calculateTaxExcludedPrice(discountedPrice, categoryName);
+        shopData.taxExcludedPrice = calculatePointBasePrice(shopData.price, shopData.coupon, categoryName);
 
         const discountedPoints = calculateShopPoints(shopData.price, shopData.coupon, shopData.rawPoints, shopData.pointRate, categoryName);
         shopData.points = discountedPoints;
