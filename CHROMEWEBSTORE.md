@@ -1,106 +1,104 @@
-# Chrome Web Store Listing — ResearchDeck
+# Chrome ウェブストア掲載情報 — ResearchDeck
 
-> Last Updated: 2026-07-05
+> 最終更新: 2026-12-12（2.0.0 用）
+> デベロッパー ダッシュボード（https://chrome.google.com/webstore/devconsole）の各欄にそのまま貼る文面。
 
-## Store Listing
+## 公開設定
 
-**Extension Name**  
+- 公開範囲: **限定公開（Unlisted）**。リンクを知っている人だけがインストールできる。招待した出品者にリンクを渡す（Emery Mart の利用規約の「招待制」と、未掲載の Amazon アプリの承認25件の上限に合わせる）。
+- 配布地域: 日本
+
+## ストアの掲載情報
+
+**名前**（manifest の name）
 ResearchDeck
 
-**Short Description**  
-楽天市場・楽天ビック・ヤフショの商品ページから実質仕入れ値を自動計算し、Amazonの利益や出品可否を分析するリサーチツール。
+**概要**（manifest の description、132文字以内）
+楽天市場・Yahoo!ショッピングなどの商品ページで実質の仕入れ値を計算し、Amazonでの利益・出品できるかどうか・販売数の目安を表示します
 
-**Detailed Description**  
-楽天市場やヤフーショッピングなどの商品詳細ページにおいて、自動的にResearchDeckダッシュボードを起動し、JANコード・価格・ポイント・クーポンを自動抽出します。
-また、Amazon SP-API経由で該当商品のASIN、販売価格、各種FBA手数料、出品可否ステータス、月間推定販売数などを一元取得し、その場で実質仕入れ値と粗利益を即座にシミュレーションします。
+**説明**
+
+```text
+ResearchDeck は、Amazon 出品者向けの仕入れリサーチ用拡張機能です。楽天市場や Yahoo!ショッピングの商品ページを開くと、ポイントやクーポンを差し引いた実質の仕入れ値を計算し、あなたの Amazon 出品者アカウントでの手数料・利益・出品できるかどうか・販売数の目安を、その場で表示します。
 
 ■ 主な機能
-- 楽天市場、楽天ビック、Yahoo!ショッピング、LOHACOの商品ページに自動対応
-- JANコードの高速自動検出、および各種識別子（ASIN/JAN）のワンクリックコピー
-- SPUなどの追加ポイント倍率やクーポン割引額の手動調整・リアルタイム再計算
-- Amazon出品制限（要申請ステータス）のバッジ表示および申請用直結リンク
-- FBA月間保管手数料の体積ベースの正確な計算と計算式ツールチップ表示
-- 推定月間販売数の表示（バリエーション合算値に対する警告バッジ機能付き）
+・商品ページから JAN・価格・ポイント・クーポンを読み取り、実質の仕入れ値を計算
+・Amazon の販売手数料・FBA 手数料・月間保管手数料を見積もり、粗利益と利益率を表示
+・ブランド規制などで出品に申請が必要かを判定し、申請ページへのリンクを表示
+・ランキングから月間販売数の目安を表示
+・ポイント倍率・追加ポイント・クーポンをダッシュボードで調整し、その場で再計算
+
+■ 対応サイト
+楽天市場・楽天ブックス・楽天ビック・Yahoo!ショッピング・LOHACO・Amazon.co.jp
 
 ■ 使い方
-1. 本拡張機能を有効化した状態で、楽天市場やヤフーショッピングの各商品詳細ページを開きます。
-2. 画面上に自動でResearchDeckのダッシュボードが表示され、自動計算が開始されます。
-3. 必要に応じて追加ポイントやクーポン値引き額を微調整し、実質仕入れ値をシミュレートしてください。
+1. 拡張機能のアイコンから設定画面を開き、「Amazonと連携する」を押します。
+2. セラーセントラルで ResearchDeck を承認します（開発者キーの入力は不要です）。
+3. 対応サイトの商品ページを開くと、ダッシュボードが表示されます。
 
-**Category**  
-Developer Tools
+■ ご注意
+・Amazon の出品者アカウント（大口出品）が必要です。
+・現在は、招待した出品者の方に無料で提供しています。
+・ポイント・実質の仕入れ値・販売数の目安は、商品ページの表示や公開されている情報から推定したものです。
+・ResearchDeck は Amazon の公式サービスではなく、Amazon・楽天グループ・LINEヤフー・アスクルとは提携関係にありません。
 
-**Single Purpose**  
-ECサイトの商品ページから実質仕入れ値とAmazon手数料を自動抽出し、利益を計算します。
+提供: エメリーマート（Emery Mart）
+使い方: https://sugata38.github.io/research-deck/
+```
 
-**Primary Language**  
-Japanese
+**カテゴリ**: 仕事効率化（Productivity）の「ツール」系。旧版の Developer Tools はやめる（利用者は開発者ではないため）。ダッシュボードの選択肢の名前は**未確認**、登録時に見て決める。
 
----
+**言語**: 日本語
 
-## Graphics & Assets
+**ウェブサイト**: https://sugata38.github.io/research-deck/
+**サポート**: emerymart2021@gmail.com
+**プライバシーポリシー**: https://sugata38.github.io/emery-mart/privacy-policy.html
 
-| Asset | Dimensions | Status | Filename |
-|-------|-----------|--------|----------|
-| Store Icon | 128×128 PNG | ✅ Ready | `research-deck/lib/icon128.png` |
-| Screenshot 1 | 1280×800 or 640×400 | ✅ Ready | `screenshot/main_dashboard.png` |
+## 画像
 
----
+| 素材 | 大きさ | ファイル | 状態 |
+|---|---|---|---|
+| ストアのアイコン | 128×128 PNG | `research-deck/icons/icon128.png` | 済み |
+| スクリーンショット（1〜5枚） | 1280×800 PNG/JPEG | `store/screenshot_*.png` | **未**（ユーザーの Chrome で撮る） |
+| プロモーション タイル（小） | 440×280 PNG | `store/promo_small_440x280.png` | 済み |
+| マーキー プロモーション タイル | 1400×560 PNG | `store/promo_marquee_1400x560.png` | 済み（任意） |
 
-## Permissions Justification
+スクリーンショットの候補: (1) 楽天の商品ページのダッシュボード (2) Yahoo!ショッピングのダッシュボード (3) 設定画面（連携済み）。**氏名・住所・出品者ID・ポイント残高など、個人の情報が写らないようにする**（Yahoo! のヘッダーの「ようこそ…さん」など）。
 
-| Permission | Type | Justification |
-|------------|------|---------------|
-| `storage` | permissions | ユーザーが入力した追加ポイント率やクーポン値引きなどの設定、およびダッシュボードの表示位置（ドラッグ位置）をローカルに永続化して次回表示時に復元するために使用します。 |
-| `https://api.amazon.com/*` | host_permissions | AmazonのSP-API連携のために、OAuth 認証トークンやAPI認証情報をやり取りする通信に使用します。 |
-| `https://sellingpartnerapi-fe.amazon.com/*` | host_permissions | Amazon Selling Partner API (SP-API) の極東 (FE) エンドポイントへアクセスし、商品の出品規制・価格情報・各種FBA手数料を取得するために使用します。 |
-| `https://sellercentral.amazon.co.jp/*` | host_permissions | Amazonセラーセントラル上でFBA料金シミュレーターや出品申請ページに直結リンクする機能、およびセラーセントラル専用スクリプトの連携のために使用します。 |
-| `https://store.shopping.yahoo.co.jp/*` | host_permissions | ヤフーショッピング上の商品詳細ページから価格・ポイント情報を読み取るコンテンツスクリプトを安全に適用するために使用します。 |
+## プライバシーへの取り組み（Privacy practices タブ）
 
----
+**単一用途の説明**
 
-## Privacy & Data Use
+```text
+EC サイトの商品ページで実質の仕入れ値を計算し、利用者自身の Amazon 出品者アカウントでの手数料・利益・出品可否・販売数の目安を表示すること。
+```
 
-### Data Collection
+**権限が必要な理由**
 
-**Does the extension collect user data?** No
+| 権限 | 説明（貼る文面） |
+|---|---|
+| `storage` | Amazon との連携情報（リフレッシュトークンと出品者ID）、一時的なアクセストークン、ダッシュボードの表示位置を、このブラウザ内に保存するために使います。 |
+| `identity` | 「Amazonと連携する」を押したときに、セラーセントラルの承認画面を開き、承認の結果を受け取るため（chrome.identity.launchWebAuthFlow）に使います。 |
+| ホスト権限 `https://emery-auth.selltana.workers.dev/*` | 提供者（エメリーマート）の認証の中継サーバーです。Amazon の承認と、Amazon へ問い合わせるためのアクセストークンの取得に使います。中継サーバーは何も保存しません。 |
+| ホスト権限 `https://sellingpartnerapi-fe.amazon.com/*` | Amazon Selling Partner API（日本を含む極東地域）から、商品情報・価格・手数料の見積もり・出品制限を取得するために使います。 |
+| コンテンツ スクリプト（楽天市場・楽天ブックス・楽天ビック・Yahoo!ショッピング・LOHACO・Amazon.co.jp・セラーセントラル） | 商品ページから JAN・価格・ポイント・クーポンを読み取り、ページ上にダッシュボードを表示するために使います。セラーセントラルでは、FBA 料金シミュレーターへの入力を補助します。商品ページ以外の内容や閲覧履歴は読み取りません。 |
 
-### Data Use Certification
-- [x] Data is NOT sold to third parties
-- [x] Data is NOT used for purposes unrelated to the extension's core functionality
-- [x] Data is NOT used for creditworthiness or lending purposes
+**リモートコード**: 使用していない（すべてのコードはパッケージに含まれる。外部の JavaScript を読み込まない）。
 
----
+**収集するデータ**（ダッシュボードのチェック項目）
 
-## Privacy Policy
+- 認証情報: **はい**。Amazon との連携のリフレッシュトークンと出品者ID。ブラウザ内にだけ保存し、アクセストークンの取得のときに中継サーバー経由で Amazon へ送る（中継サーバーは保存しない）。
+- ウェブサイトのコンテンツ: **はい**。対応サイトの商品ページの JAN・ASIN・価格・ポイント・クーポン。ブラウザ内で計算に使い、JAN または ASIN を Amazon の SP-API へ送る。
+- 個人を特定できる情報・健康・金融と支払い・個人的な通信・位置情報・ウェブ履歴・ユーザーのアクティビティ: いいえ。
 
-**Privacy Policy URL**  
-本拡張機能は、ユーザーのいかなる個人情報、行動履歴、ウェブ閲覧履歴も収集または外部サーバーへ転送しません。すべてのAPI通信および設定値の保存は、ユーザー自身の端末（ローカルストレージ）およびAmazonの公式APIとの安全な直接通信のみで完結します。
+**開示事項の証明**（3つともチェック）
 
----
+- 承認されている用途以外で、ユーザーデータを第三者に販売、転送しない
+- 単一用途と関係のない目的で、ユーザーデータを使用、転送しない
+- 信用力の判断や融資の目的で、ユーザーデータを使用、転送しない
 
-## Distribution
+## 公開後にすること
 
-**Visibility**: Private (個人利用ツール)  
-**Regions**: Japan  
-**Pricing**: Free  
-
----
-
-## Developer Info
-
-**Publisher Name**  
-Masaru
-
-**Contact Email**  
-(個人管理のためダッシュボードに記載)
-
----
-
-## Version History
-
-| Version | Date | Changes | Status |
-|---------|------|---------|--------|
-| 1.2.3 | 2026-07-05 | 楽天ビック（biccamera.rakuten.co.jp）の商品詳細ページに自動対応。URLおよび隠しトラッキングinputからの高速JAN・価格抽出、および動的ポイント描画に対応。 | Draft |
-| 1.2.2 | 2026-07-04 | ヤフーショッピングの「今すぐ利用」ポイントの内訳抽出の誤検知防止強化。 | Published |
-| 1.2.1 | 2026-07-02 | 初期リリース。楽天市場およびヤフーショッピングの利益計算ダッシュボードの提供。 | Published |
+1. ダッシュボードの「パッケージ」で公開鍵を確認し、`manifest.json` の `key` に入れる（手元で読み込んだ開発版も同じ拡張機能 ID になる）。
+2. emery-auth の `RESEARCHDECK_RETURN_URL` を `https://<ストアの拡張機能ID>.chromiumapp.org/` に書き換えて deploy する。
+3. ストア版で「Amazonと連携する」から承認まで通るかを確かめる。

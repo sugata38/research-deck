@@ -34,3 +34,4 @@ screenshot/
 
 # 配布用ビルドパッケージ（配布は Chrome ウェブストアと GitHub Releases で行う）
 *.zip
+store/*.zip

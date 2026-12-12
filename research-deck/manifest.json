@@ -34,7 +34,19 @@
   "background": {
     "service_worker": "background.js"
   },
-  "action": {},
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "ResearchDeck の設定",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png"
+    }
+  },
   "options_page": "options.html",
   "permissions": [
     "storage",
@@ -42,9 +54,6 @@
   ],
   "host_permissions": [
     "https://emery-auth.selltana.workers.dev/*",
-    "https://sellingpartnerapi-fe.amazon.com/*",
-    "https://sellercentral.amazon.co.jp/*",
-    "https://store.shopping.yahoo.co.jp/*",
-    "https://www.amazon.co.jp/*"
+    "https://sellingpartnerapi-fe.amazon.com/*"
   ]
 }
