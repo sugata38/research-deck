@@ -164,6 +164,23 @@
 - [ ] 公開後: ストア版で連携を確かめる。
 - [ ] SedleeAI の `chore/emery-auth-researchdeck` を main へマージ（しないと、ほかのブランチから deploy したときに ResearchDeck の設定が消える）。
 
+### フェーズ5.1: v2.0.1（審査の合格後に直す）
+
+2026-12-13 のコードレビューで見つかった不具合。v2.0.0 の再審査を止めないよう、合格後に 2.0.1 として直す（2026-12-13 ユーザー判断）。2.0.0 を公開するか、公開せずに 2.0.1 を出し直すかは、合格時に決める。
+
+- [ ] SP-API: `!response.ok` の throw が catch に捕まり、4xx でも3回リトライされる。リトライ対象をネットワーク例外・429・5xx に限り、`spApiGet` / `spApiPost` を `spApiRequest` にまとめる。
+- [ ] 「接続を確認する」がキャッシュしたアクセストークン（最大55分）で成功扱いになる。`fetchAccessToken(credentials, { forceRefresh })` を足し、確認時は再取得する。
+- [ ] 再連携が必要かの判定を 400 / 401 の両方に広げる。`connectAmazon()` で `redirectedTo` が空のときの TypeError を防ぐ。
+- [ ] `GET_CONNECTION_STATUS` でリフレッシュトークンの有無も見る。使われていない `CHECK_SP_API_CONFIGURED` を消す。
+- [ ] 手数料が取れないと手数料0円で利益が多めに出る。15% の概算と警告を出すか、エラー表示にする。
+- [ ] `content.js`: 初回計算と更新ボタンの税抜価格を `calculatePointBasePrice` にそろえる。更新ボタンで ASIN だけの Amazon 商品の Amazon 欄が消える。%クーポンが自動更新のたびに二重に引かれる（`shopData.coupon` に合算値を上書きしている）。
+- [ ] `escapeHtml()` を足し、`innerHTML` に入れる外部データと API エラー文字列をエスケープする。`approvalLink` は `https://` だけ許す。
+- [ ] Yahoo の `extractPoints()` / `extractCoupon()` で、共通エリアとおすすめ欄を除外する。LOHACO の表示名を「LOHACO」にする。
+- [ ] `console.warn`（8箇所）を `console.log` にそろえる。カタログ項目の抽出処理の重複をまとめる。未使用の CSS（`options.css`、`docs/style.css`）を消す。
+- [ ] 文書: 使い方のページの「画面の左」を「画面の右（ドラッグで動かせる）」に直し、`<footer class="manual-header">` を `manual-footer` に直す。`CHROMEWEBSTORE.md` の `storage` の説明から「ダッシュボードの表示位置」を消す（実装は `localStorage`）。
+- [ ] ストア用スクリーンショット: 出品者 ID をぼかしからベタ塗りにする。配送先の地名も消す。使い方のページにも載せる。
+- [ ] 2.0.1 の zip を `.DS_Store` 抜きで作り直してストアに上げる（zip はリポジトリに入れない方針のまま）。ルート直下の `research-deck.zip` は Git のフックが毎回作り直すので、消すならフックも止める。
+
 ### フェーズ6: 公開後
 
 - [ ] サーバーのエラー監視、Client Secret のローテーション予定の登録。
