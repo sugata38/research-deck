@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ResearchDeck の使い方 - Emery Mart</title>
   <meta name="description" content="ResearchDeck は、楽天市場・Yahoo!ショッピングなどの商品ページで実質の仕入れ値を計算し、Amazonでの利益・出品できるかどうか・販売数の目安を表示する Chrome 拡張機能です。">
-  <link rel="stylesheet" href="style.css?v=2.0.1">
+  <link rel="stylesheet" href="style.css?v=2.0.1b">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
@@ -86,6 +86,28 @@
             </div>
             <figcaption class="step-image-caption">楽天ビックの商品ページで開いたダッシュボード</figcaption>
           </figure>
+        </div>
+      </section>
+
+      <section class="step-section">
+        <div class="step-num-badge">安全性</div>
+        <h2>データの扱いを自分で確かめる</h2>
+        <div class="step-card">
+          <div class="step-instruction">
+            <p>ResearchDeck のコードは GitHub で公開しています。通信先・送る情報・保存する情報・権限は、コードの場所と一緒に <a href="https://github.com/sugata38/research-deck/blob/main/SECURITY.md">SECURITY.md</a> にまとめました。</p>
+            <ul>
+              <li>通信する相手は、認証の中継サーバー（Emery Mart）と Amazon の SP-API の2つだけです。</li>
+              <li>商品ページから読んだ価格・ポイント・クーポンは、ブラウザの中で計算に使うだけで、どこにも送りません。</li>
+              <li>閲覧履歴・Cookie・ほかのサイトの内容を読む権限は持っていません。</li>
+            </ul>
+            <p>ChatGPT や Claude などの AI に調べてもらうときは、次の文をそのまま貼り付けてください。</p>
+            <pre class="copy-block"><code>次の GitHub リポジトリの Chrome 拡張機能を調べてください。
+https://github.com/sugata38/research-deck
+1. 外部に通信している箇所をすべて挙げ、送っているデータと送り先を示してください。
+2. 閲覧履歴やページの内容を、商品情報のほかに読み取っていないか確かめてください。
+3. SECURITY.md の説明が、コードと食い違っていないか確かめてください。</code></pre>
+            <p>ストアで配っているコードと GitHub のコードが同じかどうかも、SECURITY.md の手順で確かめられます。</p>
+          </div>
         </div>
       </section>
 

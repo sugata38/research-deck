@@ -35,3 +35,8 @@ screenshot/
 # 配布用ビルドパッケージ（配布は Chrome ウェブストアと GitHub Releases で行う）
 *.zip
 store/*.zip
+
+# 社内向けのメモと AI アシスタント用の指示（公開しない。手元にだけ置く）
+RELEASE_PLAN.md
+CHROMEWEBSTORE.md
+.agents/
