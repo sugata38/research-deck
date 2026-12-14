@@ -101,33 +101,6 @@ body {
   margin-bottom: 6px;
 }
 
-.rd-form-input {
-  width: 100%;
-  padding: 10px 14px;
-  font-size: 13px;
-  font-family:
-    "SF Mono",
-    "Fira Code",
-    "Consolas",
-    monospace;
-  color: #2c2c2c;
-  background-color: #ffffff;
-  border: 1px solid #ddd8d2;
-  border-radius: 8px;
-  outline: none;
-  transition: border-color 0.2s ease, box-shadow 0.2s ease;
-}
-
-.rd-form-input::placeholder {
-  color: #c4bfb8;
-  font-size: 12px;
-}
-
-.rd-form-input:focus {
-  border-color: #7c8c6e;
-  box-shadow: 0 0 0 3px rgba(124, 140, 110, 0.12);
-}
-
 .rd-form-hint {
   display: block;
   margin-top: 4px;
@@ -233,14 +206,6 @@ body {
   margin-top: 2px;
   font-size: 10px !important;
   color: #ccc7c0 !important;
-}
-
-/* --- 区切り線（セクション間） --- */
-.rd-options-divider {
-  width: 100%;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, #3a3630, transparent);
-  margin: 32px 0;
 }
 
 /* --- Amazon との連携の状態 --- */

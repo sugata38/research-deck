@@ -27,6 +27,9 @@ function initProvider() {
     provider.siteName = "楽天ブックス";
   } else if (hostname.includes("rakuten.co.jp")) {
     provider = new RakutenProvider(document);
+  } else if (hostname.includes("lohaco.yahoo.co.jp")) {
+    provider = new YahooProvider(document);
+    provider.siteName = "LOHACO";
   } else if (hostname.includes("yahoo.co.jp")) {
     provider = new YahooProvider(document);
   } else if (hostname.includes("amazon.co.jp")) {
@@ -162,18 +165,76 @@ function calculateShopPoints(price, coupon, rawPoints, pointRate, categoryName) 
 }
 
 /**
+ * innerHTML に入れる文字列をエスケープする（ページや API から来た値は必ずこれを通す）
+ */
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+/**
+ * https:// で始まる URL だけを返す（それ以外は null）。リンクの href に外部の値を入れるときに使う
+ */
+function safeHttpsUrl(value) {
+  if (typeof value !== "string") return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" ? url.href : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * 円引きクーポンと%クーポンを合わせた割引額
+ * shopData.coupon は円引きの額だけを持ち、%クーポンは shopData.couponPercentRate に分けて持つ
+ * （合算値を coupon に入れると、自動更新のたびに%クーポンが二重に引かれるため）
+ */
+function getTotalCoupon(shopData) {
+  const percentDiscount = Math.floor((shopData.price || 0) * ((shopData.couponPercentRate || 0) / 100));
+  return (shopData.coupon || 0) + percentDiscount;
+}
+
+/**
+ * Amazon のカテゴリが分かる前に使う仮のカテゴリ名（ページのタイトルから食品・飲料かどうかを推測する）
+ */
+function guessCategoryFromTitle() {
+  const pageTitle = document.title || "";
+  return /お茶|水|炭酸|飲料|食品|グルメ|スイーツ|ビール|酒/i.test(pageTitle) ? "食品" : "";
+}
+
+/**
+ * ショップ側の税抜価格・獲得ポイント・追加ポイント・実質仕入れ値を計算し直して shopData に入れる
+ *
+ * @param {Object} shopData - プロバイダーが抽出したデータ（price, coupon, couponPercentRate, rawPoints, pointRate, extraPointRate）
+ * @param {string} categoryName - Amazon のカテゴリ名。まだ分からなければ guessCategoryFromTitle() の値
+ */
+function recalculateShopData(shopData, categoryName) {
+  const totalCoupon = getTotalCoupon(shopData);
+  shopData.extraPointRate = shopData.extraPointRate !== undefined ? shopData.extraPointRate : provider.extraPointRateDefault;
+  shopData.taxExcludedPrice = calculatePointBasePrice(shopData.price, totalCoupon, categoryName);
+  shopData.points = calculateShopPoints(shopData.price, totalCoupon, shopData.rawPoints, shopData.pointRate, categoryName);
+  shopData.extraPoints = Math.abs(Math.floor(shopData.taxExcludedPrice * (shopData.extraPointRate / 100)));
+  shopData.netCost = shopData.price - shopData.points - shopData.extraPoints - totalCoupon;
+}
+
+/**
  * 出品ステータスのバッジHTMLを生成する
  */
 function getListingStatusBadge(amazonData) {
   if (!amazonData) return "";
 
-  const link = amazonData.approvalLink;
+  const link = safeHttpsUrl(amazonData.approvalLink);
 
   if (amazonData.canSell === true) {
     return `<span class="rd-badge rd-badge-ok">✅ 出品可能</span>`;
   } else if (amazonData.requiresApproval === true) {
     if (link) {
-      return `<a href="${link}" target="_blank" class="rd-badge rd-badge-warn" title="クリックして出品申請ページを開く（外部サイト）">⚠️ 要申請 (申請する ↗)</a>`;
+      return `<a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer" class="rd-badge rd-badge-warn" title="クリックして出品申請ページを開く（外部サイト）">⚠️ 要申請 (申請する ↗)</a>`;
     } else {
       return `<span class="rd-badge rd-badge-warn">⚠️ 要申請</span>`;
     }
@@ -221,13 +282,21 @@ function renderDashboard(shopData, amazonData) {
              ? "Amazonと連携していません。右上の歯車から設定画面を開き、「Amazonと連携する」を押してください"
              : amazonData.error === "SP-API_REAUTH_REQUIRED"
              ? "Amazonとの連携が切れています。右上の歯車から設定画面を開き、もう一度「Amazonと連携する」を押してください"
-             : `価格取得エラー: ${amazonData.error || amazonData.pricingError}`}</span>
+             : `価格取得エラー: ${escapeHtml(amazonData.error || amazonData.pricingError)}`}</span>
+         </div>`
+      : "";
+
+    // 手数料を取得できず概算にしたときの警告（利益が多めに見えるのを防ぐ）
+    const feesWarningHtml = amazonData.feesError
+      ? `<div class="rd-alert rd-alert-info" style="margin-top: 8px; border-color: #f0ddb8; background-color: #fdf5e6; color: #8b6914;">
+           <span class="rd-alert-icon">⚠️</span>
+           <span>${escapeHtml(amazonData.feesError)}</span>
          </div>`
       : "";
 
     const restrictionReasonsHtml = (amazonData.restrictionReasons && amazonData.restrictionReasons.length > 0)
       ? `<div class="rd-restriction-reasons" style="margin-top: 4px;">
-           ${amazonData.restrictionReasons.map(r => `<span class="rd-restriction-reason">${r}</span>`).join("")}
+           ${amazonData.restrictionReasons.map(r => `<span class="rd-restriction-reason">${escapeHtml(r)}</span>`).join("")}
          </div>`
       : "";
 
@@ -251,6 +320,7 @@ function renderDashboard(shopData, amazonData) {
           <span class="rd-section-title">利益計算</span>
         </div>
         ${amazonErrorHtml}
+        ${feesWarningHtml}
         <div class="rd-data-grid">
           <div class="rd-data-row">
             <span class="rd-data-label">Amazon価格</span>
@@ -258,12 +328,12 @@ function renderDashboard(shopData, amazonData) {
               ${amazonData.amazonPrice 
                 ? `¥${formatNumber(amazonData.amazonPrice)}` 
                 : (amazonData.pricingError 
-                    ? `<span style="color: #b44a3a; font-size: 11px; font-weight: normal;" title="${amazonData.pricingError}">取得エラー ⚠️</span>` 
+                    ? `<span style="color: #b44a3a; font-size: 11px; font-weight: normal;" title="${escapeHtml(amazonData.pricingError)}">取得エラー ⚠️</span>` 
                     : "---")}
             </span>
           </div>
           <div class="rd-data-row">
-            <span class="rd-data-label">販売手数料</span>
+            <span class="rd-data-label">販売手数料${amazonData.feesError ? "（概算）" : ""}</span>
             <span class="rd-data-value rd-text-fee">-¥${formatNumber(amazonData.referralFee || 0)}</span>
           </div>
           <div class="rd-data-row">
@@ -299,7 +369,7 @@ function renderDashboard(shopData, amazonData) {
         <div class="rd-data-grid">
           <div class="rd-data-row">
             <span class="rd-data-label">カテゴリ</span>
-            <span class="rd-data-value rd-text-small">${amazonData.categoryName || "---"}</span>
+            <span class="rd-data-value rd-text-small">${escapeHtml(amazonData.categoryName || "---")}</span>
           </div>
           <div class="rd-data-row">
             <span class="rd-data-label">ランキング</span>
@@ -319,7 +389,7 @@ function renderDashboard(shopData, amazonData) {
           ${amazonData.salesEstimateConfidence ? `
           <div class="rd-data-row">
             <span class="rd-data-label">推定精度</span>
-            <span class="rd-data-value rd-text-muted">${amazonData.salesEstimateConfidence}</span>
+            <span class="rd-data-value rd-text-muted">${escapeHtml(amazonData.salesEstimateConfidence)}</span>
           </div>
           ` : ""}
         </div>
@@ -328,12 +398,15 @@ function renderDashboard(shopData, amazonData) {
   }
 
   // JAN/ASINの各種外部検索リンクURLを構築
-  let extSearchJan = shopData.janCode || '';
+  const extSearchJan = escapeHtml(shopData.janCode || '');
+  const janQuery = encodeURIComponent(shopData.janCode || '');
+  const asin = (amazonData && amazonData.asin) ? escapeHtml(amazonData.asin) : '';
+  const asinQuery = (amazonData && amazonData.asin) ? encodeURIComponent(amazonData.asin) : '';
   let searchButtonsHtml = '';
   if (extSearchJan) {
     searchButtonsHtml = `
-      <a href="https://search.rakuten.co.jp/search/mall/${extSearchJan}/" target="_blank" rel="noopener noreferrer" class="rd-link-btn rd-link-btn-rakuten" title="楽天市場でJAN検索">楽天 ↗</a>
-      <a href="https://shopping.yahoo.co.jp/search?p=${extSearchJan}" target="_blank" rel="noopener noreferrer" class="rd-link-btn rd-link-btn-yahoo" title="Yahoo!ショッピングでJAN検索">ヤフ ↗</a>
+      <a href="https://search.rakuten.co.jp/search/mall/${janQuery}/" target="_blank" rel="noopener noreferrer" class="rd-link-btn rd-link-btn-rakuten" title="楽天市場でJAN検索">楽天 ↗</a>
+      <a href="https://shopping.yahoo.co.jp/search?p=${janQuery}" target="_blank" rel="noopener noreferrer" class="rd-link-btn rd-link-btn-yahoo" title="Yahoo!ショッピングでJAN検索">ヤフ ↗</a>
     `;
   } else {
     const rawTitle = (amazonData && amazonData.title) || document.title || "";
@@ -520,14 +593,14 @@ function renderDashboard(shopData, amazonData) {
         </div>
         <div class="rd-identifier-row">
           <span class="rd-identifier-label">ASIN</span>
-          <span class="rd-identifier-value" id="rd-copy-asin" title="クリックでコピー" data-copy="${(amazonData && amazonData.asin) ? amazonData.asin : ''}">
-            ${(amazonData && amazonData.asin) ? amazonData.asin : "---"}
-            ${(amazonData && amazonData.asin) ? `<span class="rd-copy-icon">${COPY_ICON_SVG}</span>` : ''}
+          <span class="rd-identifier-value" id="rd-copy-asin" title="クリックでコピー" data-copy="${asin}">
+            ${asin || "---"}
+            ${asin ? `<span class="rd-copy-icon">${COPY_ICON_SVG}</span>` : ''}
           </span>
           <div class="rd-identifier-buttons">
-            ${(amazonData && amazonData.asin) ? `
-              <a href="https://www.amazon.co.jp/dp/${amazonData.asin}" target="_blank" rel="noopener noreferrer" class="rd-link-btn rd-link-btn-amazon" title="Amazonの商品ページを開く">Amazon ↗</a>
-              <a href="https://sellercentral.amazon.co.jp/revcal?asin=${amazonData.asin}" target="_blank" rel="noopener noreferrer" class="rd-link-btn rd-link-btn-sim" title="FBA料金シミュレーターを一発で起動する">シミュ ↗</a>
+            ${asin ? `
+              <a href="https://www.amazon.co.jp/dp/${asinQuery}" target="_blank" rel="noopener noreferrer" class="rd-link-btn rd-link-btn-amazon" title="Amazonの商品ページを開く">Amazon ↗</a>
+              <a href="https://sellercentral.amazon.co.jp/revcal?asin=${asinQuery}" target="_blank" rel="noopener noreferrer" class="rd-link-btn rd-link-btn-sim" title="FBA料金シミュレーターを一発で起動する">シミュ ↗</a>
             ` : ''}
           </div>
         </div>
@@ -565,23 +638,12 @@ function renderDashboard(shopData, amazonData) {
 
       try {
         const newShopData = provider.extractData();
-        // プロバイダーから取得した追加ポイント還元率（%）があればそれを優先し、なければデフォルト値を使用します
-        newShopData.extraPointRate = newShopData.extraPointRate !== undefined ? newShopData.extraPointRate : provider.extraPointRateDefault;
-        const pageTitle = document.title || "";
-        const isLikelyFood = /お茶|水|炭酸|飲料|食品|グルメ|スイーツ|ビール|酒/i.test(pageTitle);
-        const initialTaxRate = isLikelyFood ? 0.08 : 0.10;
-        const discountedPrice = Math.max(0, newShopData.price - newShopData.coupon);
-        newShopData.taxExcludedPrice = Math.floor(discountedPrice / (1 + initialTaxRate));
-        
-        const discountedPoints = calculateShopPoints(newShopData.price, newShopData.coupon, newShopData.rawPoints, newShopData.pointRate, "");
-        newShopData.points = discountedPoints;
+        newShopData.couponPercentRate = 0;
+        const categoryName = (currentAmazonData && currentAmazonData.categoryName) || guessCategoryFromTitle();
+        recalculateShopData(newShopData, categoryName);
 
-        // 抽出された追加ポイント還元率に基づいてポイント数を計算します
-        const extraPoints = Math.floor(newShopData.taxExcludedPrice * (newShopData.extraPointRate / 100));
-        newShopData.extraPoints = Math.abs(extraPoints);
-        newShopData.netCost = newShopData.price - discountedPoints - Math.abs(extraPoints) - newShopData.coupon;
-        
-        if (newShopData.janCode) {
+        // initializeDetailPage() と同じ条件（Amazon の商品ページは ASIN だけを持つ）
+        if ((newShopData.janCode && provider.isValidJanCode(newShopData.janCode)) || newShopData.asin) {
           await fetchAndRenderAmazonData(newShopData);
         } else {
           renderDashboard(newShopData, null);
@@ -718,7 +780,7 @@ function renderDashboard(shopData, amazonData) {
     // shopDataオブジェクトを常に画面上の最新の値に同期する
     shopData.points = discountedPoints;
     shopData.extraPoints = extraPoints;
-    shopData.coupon = totalCouponValue;
+    shopData.coupon = couponYen; // 円引きの額だけ。%クーポンは couponPercentRate に分けて持つ
     shopData.netCost = netCost;
     shopData.pointRate = pointRate;
     shopData.extraPointRate = extraPointRate;
@@ -975,16 +1037,7 @@ async function fetchAndRenderAmazonData(shopData) {
           shopData.janCode = result.data.janCode;
         }
       } else {
-        const discountedPrice = Math.max(0, shopData.price - shopData.coupon);
-        shopData.taxExcludedPrice = calculatePointBasePrice(shopData.price, shopData.coupon, result.data.categoryName);
-        
-        const discountedPoints = calculateShopPoints(shopData.price, shopData.coupon, shopData.rawPoints, shopData.pointRate, result.data.categoryName);
-        shopData.points = discountedPoints; 
-  
-        shopData.extraPointRate = shopData.extraPointRate !== undefined ? shopData.extraPointRate : provider.extraPointRateDefault;
-        const extraPoints = Math.floor(shopData.taxExcludedPrice * (shopData.extraPointRate / 100));
-        shopData.extraPoints = Math.abs(extraPoints);
-        shopData.netCost = shopData.price - discountedPoints - Math.abs(extraPoints) - shopData.coupon;
+        recalculateShopData(shopData, result.data.categoryName || guessCategoryFromTitle());
       }
       
       currentAmazonData = result.data;
@@ -1040,21 +1093,8 @@ async function initializeDetailPage() {
   // プロバイダーからデータを抽出
   const shopData = provider.extractData();
   
-  shopData.extraPointRate = shopData.extraPointRate !== undefined ? shopData.extraPointRate : provider.extraPointRateDefault;
   shopData.couponPercentRate = 0;
-  
-  const initialDiscountedPrice = Math.max(0, shopData.price - shopData.coupon);
-  const initialDiscountedPoints = calculateShopPoints(shopData.price, shopData.coupon, shopData.rawPoints, shopData.pointRate, "");
-  shopData.points = initialDiscountedPoints; 
-
-  const pageTitle = document.title || "";
-  const isLikelyFood = /お茶|水|炭酸|飲料|食品|グルメ|スイーツ|ビール|酒/i.test(pageTitle);
-  const initialTaxRate = isLikelyFood ? 0.08 : 0.10;
-  shopData.taxExcludedPrice = Math.floor(initialDiscountedPrice / (1 + initialTaxRate));
-
-  const extraPoints = Math.floor(shopData.taxExcludedPrice * (shopData.extraPointRate / 100));
-  shopData.extraPoints = Math.abs(extraPoints);
-  shopData.netCost = shopData.price - initialDiscountedPoints - Math.abs(extraPoints) - shopData.coupon;
+  recalculateShopData(shopData, guessCategoryFromTitle());
 
   console.log("ResearchDeck: 抽出結果", shopData);
 
@@ -1125,14 +1165,7 @@ async function initializeDetailPage() {
       if (shopData.price === 0 && newData.price > 0) {
         console.log(`ResearchDeck: 価格が新しく検出されました: ${newData.price}`);
         shopData.price = newData.price;
-        shopData.points = newData.points || Math.floor(newData.price * 0.01);
-        
-        const pageTitle = document.title || "";
-        const isLikelyFood = /お茶|水|炭酸|飲料|食品|グルメ|スイーツ|ビール|酒/i.test(pageTitle);
-        const initialTaxRate = isLikelyFood ? 0.08 : 0.10;
-        const discountedPrice = Math.max(0, shopData.price - shopData.coupon);
-        shopData.taxExcludedPrice = Math.floor(discountedPrice / (1 + initialTaxRate));
-        updated = true;
+        updated = true; // 税抜価格などは下の recalculateShopData でまとめて計算し直す
       }
 
       if (newData.rawPoints !== shopData.rawPoints && newData.rawPoints > 0) {
@@ -1142,17 +1175,8 @@ async function initializeDetailPage() {
       }
 
       if (updated) {
-        const categoryName = (currentAmazonData && currentAmazonData.categoryName) || "";
-        const discountedPrice = Math.max(0, shopData.price - shopData.coupon);
-        shopData.taxExcludedPrice = calculatePointBasePrice(shopData.price, shopData.coupon, categoryName);
-
-        const discountedPoints = calculateShopPoints(shopData.price, shopData.coupon, shopData.rawPoints, shopData.pointRate, categoryName);
-        shopData.points = discountedPoints;
-
-        shopData.extraPointRate = shopData.extraPointRate !== undefined ? shopData.extraPointRate : provider.extraPointRateDefault;
-        const extraPoints = Math.floor(shopData.taxExcludedPrice * (shopData.extraPointRate / 100));
-        shopData.extraPoints = Math.abs(extraPoints);
-        shopData.netCost = shopData.price - discountedPoints - Math.abs(extraPoints) - shopData.coupon;
+        const categoryName = (currentAmazonData && currentAmazonData.categoryName) || guessCategoryFromTitle();
+        recalculateShopData(shopData, categoryName);
 
         if (shopData.janCode && (!currentAmazonData || currentAmazonData.error)) {
           await fetchAndRenderAmazonData(shopData);
@@ -1189,7 +1213,7 @@ async function initializeDetailPage() {
             const janCopyEl = document.getElementById("rd-copy-jan");
             if (janCopyEl && shopData.janCode && !janCopyEl.getAttribute("data-copy")) {
               janCopyEl.setAttribute("data-copy", shopData.janCode);
-              janCopyEl.innerHTML = `${shopData.janCode} <span class="rd-copy-icon">${COPY_ICON_SVG}</span>`;
+              janCopyEl.innerHTML = `${escapeHtml(shopData.janCode)} <span class="rd-copy-icon">${COPY_ICON_SVG}</span>`;
             }
 
             couponInput.dispatchEvent(new Event("input"));

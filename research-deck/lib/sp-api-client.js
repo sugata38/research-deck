@@ -41,11 +41,13 @@ async function getCredentials() {
  * アクセストークンは1時間有効。期限の5分前までは保存済みのものを使う。
  *
  * @param {Object} credentials - 連携情報 { refreshToken }
+ * @param {Object} [options]
+ * @param {boolean} [options.forceRefresh=false] - true なら保存済みのトークンを使わず、中継サーバーから取り直す（「接続を確認する」用）
  * @returns {Promise<string>} アクセストークン文字列
  * @throws {Error} 取得に失敗した場合。連携が取り消されていれば message は "SP-API_REAUTH_REQUIRED"
  */
-async function fetchAccessToken(credentials) {
-  const cached = await chrome.storage.local.get(["sp_access_token", "sp_token_expires_at"]);
+async function fetchAccessToken(credentials, { forceRefresh = false } = {}) {
+  const cached = forceRefresh ? {} : await chrome.storage.local.get(["sp_access_token", "sp_token_expires_at"]);
   if (cached.sp_access_token && cached.sp_token_expires_at) {
     if (Date.now() < cached.sp_token_expires_at - 5 * 60 * 1000) {
       return cached.sp_access_token;
@@ -67,7 +69,7 @@ async function fetchAccessToken(credentials) {
 
   if (!response.ok || !body.access_token) {
     // 出品者がセラーセントラルで連携を取り消した、またはトークンが無効になった
-    if (response.status === 401 && (body.error === "invalid_grant" || body.error === "unauthorized_client")) {
+    if ((response.status === 400 || response.status === 401) && (body.error === "invalid_grant" || body.error === "unauthorized_client")) {
       await chrome.storage.local.remove(["sp_access_token", "sp_token_expires_at"]);
       throw new Error("SP-API_REAUTH_REQUIRED");
     }
@@ -110,6 +112,9 @@ async function connectAmazon() {
     throw new Error(`承認が完了しませんでした（${err.message}）`);
   }
 
+  if (!redirectedTo) {
+    throw new Error("承認が完了しませんでした。もう一度お試しください。");
+  }
   const result = new URL(redirectedTo);
   const params = result.searchParams;
   if (params.get("state") !== state) {
@@ -152,113 +157,130 @@ async function disconnectAmazon() {
 // API リクエスト共通処理
 // ============================================================
 
-/**
- * SP-APIにGETリクエストを送信する汎用関数
- * アクセストークンのヘッダー付与とエラーハンドリングを共通化
- *
- * @param {string} path - APIのパス（例: "/catalog/2022-04-01/items"）
- * @param {Object} params - クエリパラメータのオブジェクト
- * @param {string} accessToken - LWAアクセストークン
- * @returns {Promise<Object>} APIレスポンスのJSONデータ
- */
-async function spApiGet(path, params, accessToken, retryCount = 0) {
-  const MAX_RETRIES = 3;
-  const url = new URL(path, SP_API_ENDPOINT);
-  // クエリパラメータを追加
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null) {
-      url.searchParams.append(key, value);
-    }
-  }
-
-  try {
-    const response = await fetch(url.toString(), {
-      method: "GET",
-      headers: {
-        "x-amz-access-token": accessToken,
-        "Content-Type": "application/json",
-      },
-    });
-
-    // レート制限（429）または一時的なサーバーエラー（5xx）の場合はリトライ
-    if (response.status === 429 || (response.status >= 500 && response.status < 600)) {
-      if (retryCount < MAX_RETRIES) {
-        const delay = Math.pow(2, retryCount + 1) * 1000; // 2秒, 4秒, 8秒
-        console.warn(`ResearchDeck: 一時的エラー (HTTP ${response.status})。${delay / 1000}秒後にリトライします (${retryCount + 1}/${MAX_RETRIES})...`);
-        await new Promise((r) => setTimeout(r, delay));
-        return spApiGet(path, params, accessToken, retryCount + 1);
-      }
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.text();
-      throw new Error(`SP-API エラー (${path}, HTTP ${response.status}): ${errorBody}`);
-    }
-
-    return response.json();
-  } catch (err) {
-    // ネットワーク瞬断などの通信エラー時もリトライ
-    if (retryCount < MAX_RETRIES) {
-      const delay = Math.pow(2, retryCount + 1) * 1000;
-      console.warn(`ResearchDeck: 通信エラー (${err.message})。${delay / 1000}秒後にリトライします (${retryCount + 1}/${MAX_RETRIES})...`);
-      await new Promise((r) => setTimeout(r, delay));
-      return spApiGet(path, params, accessToken, retryCount + 1);
-    }
-    throw err;
+/** HTTP エラー（再試行しない）を表す。リトライ判定で通信エラーと区別するために使う */
+class SpApiHttpError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.name = "SpApiHttpError";
+    this.status = status;
   }
 }
 
 /**
- * SP-APIにPOSTリクエストを送信する汎用関数
+ * SP-API にリクエストを送る共通処理
+ * 再試行するのは、通信エラー（fetch の例外）・HTTP 429・HTTP 5xx だけ。最大3回、2秒・4秒・8秒待つ。
+ * 400/401/403/404 などはすぐにエラーにする。
  *
- * @param {string} path - APIのパス
- * @param {Object} body - リクエストボディのオブジェクト
+ * @param {string} method - "GET" または "POST"
+ * @param {string} path - APIのパス（例: "/catalog/2022-04-01/items"）
+ * @param {Object|null} params - クエリパラメータ（GET 用）
+ * @param {Object|null} body - リクエストボディ（POST 用）
  * @param {string} accessToken - LWAアクセストークン
  * @returns {Promise<Object>} APIレスポンスのJSONデータ
  */
-async function spApiPost(path, body, accessToken, retryCount = 0) {
+async function spApiRequest(method, path, { params = null, body = null } = {}, accessToken) {
   const MAX_RETRIES = 3;
-  try {
-    const response = await fetch(`${SP_API_ENDPOINT}${path}`, {
-      method: "POST",
-      headers: {
-        "x-amz-access-token": accessToken,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify(body),
-    });
+  const url = new URL(path, SP_API_ENDPOINT);
+  for (const [key, value] of Object.entries(params || {})) {
+    if (value !== undefined && value !== null) {
+      url.searchParams.append(key, value);
+    }
+  }
+  const init = {
+    method,
+    headers: {
+      "x-amz-access-token": accessToken,
+      "Content-Type": "application/json",
+    },
+  };
+  if (body !== null) init.body = JSON.stringify(body);
 
-    // レート制限（429）または一時的なサーバーエラー（5xx）の場合はリトライ
-    if (response.status === 429 || (response.status >= 500 && response.status < 600)) {
-      if (retryCount < MAX_RETRIES) {
-        const delay = Math.pow(2, retryCount + 1) * 1000; // 2秒, 4秒, 8秒
-        console.warn(`ResearchDeck: 一時的エラー (HTTP ${response.status})。${delay / 1000}秒後にリトライします (${retryCount + 1}/${MAX_RETRIES})...`);
+  for (let attempt = 0; ; attempt++) {
+    const delay = Math.pow(2, attempt + 1) * 1000; // 2秒, 4秒, 8秒
+    let response;
+    try {
+      response = await fetch(url.toString(), init);
+    } catch (err) {
+      // ネットワーク瞬断などの通信エラー
+      if (attempt < MAX_RETRIES) {
+        console.log(`ResearchDeck: 通信エラー (${err.message})。${delay / 1000}秒後にリトライします (${attempt + 1}/${MAX_RETRIES})...`);
         await new Promise((r) => setTimeout(r, delay));
-        return spApiPost(path, body, accessToken, retryCount + 1);
+        continue;
       }
+      throw err;
+    }
+
+    // レート制限（429）または一時的なサーバーエラー（5xx）
+    if ((response.status === 429 || response.status >= 500) && attempt < MAX_RETRIES) {
+      console.log(`ResearchDeck: 一時的エラー (HTTP ${response.status})。${delay / 1000}秒後にリトライします (${attempt + 1}/${MAX_RETRIES})...`);
+      await new Promise((r) => setTimeout(r, delay));
+      continue;
     }
 
     if (!response.ok) {
       const errorBody = await response.text();
-      throw new Error(`SP-API エラー (${path}, HTTP ${response.status}): ${errorBody}`);
+      throw new SpApiHttpError(`SP-API エラー (${path}, HTTP ${response.status}): ${errorBody}`, response.status);
     }
-
     return response.json();
-  } catch (err) {
-    // ネットワーク瞬断などの通信エラー時もリトライ
-    if (retryCount < MAX_RETRIES) {
-      const delay = Math.pow(2, retryCount + 1) * 1000;
-      console.warn(`ResearchDeck: 通信エラー (${err.message})。${delay / 1000}秒後にリトライします (${retryCount + 1}/${MAX_RETRIES})...`);
-      await new Promise((r) => setTimeout(r, delay));
-      return spApiPost(path, body, accessToken, retryCount + 1);
-    }
-    throw err;
   }
+}
+
+/** SP-API への GET */
+function spApiGet(path, params, accessToken) {
+  return spApiRequest("GET", path, { params }, accessToken);
+}
+
+/** SP-API への POST */
+function spApiPost(path, body, accessToken) {
+  return spApiRequest("POST", path, { body }, accessToken);
 }
 
 // ============================================================
 // 各SP-APIエンドポイントのラッパー関数
 // ============================================================
+
+/**
+ * カタログ項目から、タイトル・カテゴリ・ランキング・バリエーションの有無を取り出す
+ * カテゴリ名はランキングの分類名を優先し、なければ browseClassification の名前を使う
+ *
+ * @param {Object} item - Catalog Items API の項目
+ * @returns {{title: string, categoryName: string, salesRank: number|null, hasVariations: boolean}}
+ */
+function extractCatalogSummary(item) {
+  let title = "";
+  let browseCategory = "";
+  if (item.summaries && item.summaries.length > 0) {
+    const summary = item.summaries[0];
+    title = summary.itemName || "";
+    if (summary.browseClassification) {
+      browseCategory = summary.browseClassification.displayName || "";
+    }
+  }
+
+  // 売れ筋ランキング: 日本のものを優先。大分類（displayGroupRanks）を最優先にし、なければ小分類（classificationRanks）
+  let salesRank = null;
+  let salesRankCategory = "";
+  if (item.salesRanks && item.salesRanks.length > 0) {
+    const jpRanks = item.salesRanks.find((r) => r.marketplaceId === MARKETPLACE_ID_JP) || item.salesRanks[0];
+    const targetRank = (jpRanks?.displayGroupRanks && jpRanks.displayGroupRanks[0])
+      || (jpRanks?.classificationRanks && jpRanks.classificationRanks[0])
+      || null;
+    if (targetRank) {
+      salesRank = targetRank.rank;
+      salesRankCategory = targetRank.title || "";
+    }
+  }
+
+  // バリエーション関係（VARIATION）の有無
+  const hasVariations = (item.relationships || []).some((relGroup) =>
+    (relGroup.relationships || []).some((r) =>
+      r.type === "VARIATION" &&
+      ((r.parentAsins && r.parentAsins.length > 0) || (r.childAsins && r.childAsins.length > 0))
+    )
+  );
+
+  return { title, categoryName: salesRankCategory || browseCategory, salesRank, hasVariations };
+}
 
 /**
  * Catalog Items API: JANコード（EAN）からASINとカテゴリ情報を取得する
@@ -289,64 +311,12 @@ async function searchCatalogByJan(janCode, accessToken) {
     const item = data.items[0];
     const asin = item.asin;
 
-    // サマリー情報（タイトル・カテゴリ）を抽出
-    let title = "";
-    let categoryName = "";
-    if (item.summaries && item.summaries.length > 0) {
-      const summary = item.summaries[0];
-      title = summary.itemName || "";
-      // browseClassification がカテゴリ情報
-      if (summary.browseClassification) {
-        categoryName = summary.browseClassification.displayName || "";
-      }
-    }
-
-    // 売れ筋ランキングを抽出
-    let salesRank = null;
-    let salesRankCategory = "";
-    if (item.salesRanks && item.salesRanks.length > 0) {
-      // 日本マーケットプレイスのランキングを優先
-      const jpRanks = item.salesRanks.find((r) => r.marketplaceId === MARKETPLACE_ID_JP) || item.salesRanks[0];
-      if (jpRanks) {
-        let targetRank = null;
-
-        // 大分類（displayGroupRanks: Website Display Group）を最優先にする
-        if (jpRanks.displayGroupRanks && jpRanks.displayGroupRanks.length > 0) {
-          targetRank = jpRanks.displayGroupRanks[0];
-        } 
-        // 大分類がない場合は、小分類（classificationRanks: Browse Classification）をフォールバックとして使用
-        else if (jpRanks.classificationRanks && jpRanks.classificationRanks.length > 0) {
-          targetRank = jpRanks.classificationRanks[0];
-        }
-
-        if (targetRank) {
-          salesRank = targetRank.rank;
-          salesRankCategory = targetRank.title || "";
-        }
-      }
-    }
-
-    // バリエーション関係（VARIATION）の有無をチェック
-    let hasVariations = false;
-    if (item.relationships && item.relationships.length > 0) {
-      for (const relGroup of item.relationships) {
-        if (relGroup.relationships && relGroup.relationships.length > 0) {
-          const hasVarRel = relGroup.relationships.some(
-            r => r.type === "VARIATION" && 
-            ((r.parentAsins && r.parentAsins.length > 0) || (r.childAsins && r.childAsins.length > 0))
-          );
-          if (hasVarRel) {
-            hasVariations = true;
-            break;
-          }
-        }
-      }
-    }
+    const { title, categoryName, salesRank, hasVariations } = extractCatalogSummary(item);
 
     return {
       asin,
       title,
-      categoryName: salesRankCategory || categoryName,
+      categoryName,
       salesRank,
       dimensions: item.dimensions || null,
       hasVariations,
@@ -380,53 +350,7 @@ async function getCatalogItemByAsin(asin, accessToken) {
       return null;
     }
 
-    // サマリー情報（タイトル・カテゴリ）を抽出
-    let title = "";
-    let categoryName = "";
-    if (item.summaries && item.summaries.length > 0) {
-      const summary = item.summaries[0];
-      title = summary.itemName || "";
-      if (summary.browseClassification) {
-        categoryName = summary.browseClassification.displayName || "";
-      }
-    }
-
-    // 売れ筋ランキングを抽出
-    let salesRank = null;
-    let salesRankCategory = "";
-    if (item.salesRanks && item.salesRanks.length > 0) {
-      const jpRanks = item.salesRanks.find((r) => r.marketplaceId === MARKETPLACE_ID_JP) || item.salesRanks[0];
-      if (jpRanks) {
-        let targetRank = null;
-        if (jpRanks.displayGroupRanks && jpRanks.displayGroupRanks.length > 0) {
-          targetRank = jpRanks.displayGroupRanks[0];
-        } else if (jpRanks.classificationRanks && jpRanks.classificationRanks.length > 0) {
-          targetRank = jpRanks.classificationRanks[0];
-        }
-
-        if (targetRank) {
-          salesRank = targetRank.rank;
-          salesRankCategory = targetRank.title || "";
-        }
-      }
-    }
-
-    // バリエーション関係（VARIATION）の有無をチェック
-    let hasVariations = false;
-    if (item.relationships && item.relationships.length > 0) {
-      for (const relGroup of item.relationships) {
-        if (relGroup.relationships && relGroup.relationships.length > 0) {
-          const hasVarRel = relGroup.relationships.some(
-            r => r.type === "VARIATION" && 
-            ((r.parentAsins && r.parentAsins.length > 0) || (r.childAsins && r.childAsins.length > 0))
-          );
-          if (hasVarRel) {
-            hasVariations = true;
-            break;
-          }
-        }
-      }
-    }
+    const { title, categoryName, salesRank, hasVariations } = extractCatalogSummary(item);
 
     // JANコード (EAN) の抽出
     let ean = null;
@@ -443,7 +367,7 @@ async function getCatalogItemByAsin(asin, accessToken) {
     return {
       asin,
       title,
-      categoryName: salesRankCategory || categoryName,
+      categoryName,
       salesRank,
       dimensions: item.dimensions || null,
       hasVariations,
@@ -579,7 +503,7 @@ async function getLowestPriceFallback(asin, accessToken) {
     }
     return { lowestPrice: null, rawData: data };
   } catch (err) {
-    console.warn("ResearchDeck: Get Pricing フォールバック取得に失敗しました:", err.message);
+    console.log("ResearchDeck: Get Pricing フォールバック取得に失敗しました:", err.message);
     return { lowestPrice: null, rawData: null, error: err.message };
   }
 }
@@ -650,7 +574,7 @@ async function getItemOffersPrice(asin, accessToken) {
     }
     return { lowestPrice, rawData: data };
   } catch (err) {
-    console.warn("ResearchDeck: Get Item Offers 取得に失敗しました:", err.message);
+    console.log("ResearchDeck: Get Item Offers 取得に失敗しました:", err.message);
     return { lowestPrice: null, rawData: null, error: err.message };
   }
 }

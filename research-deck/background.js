@@ -80,25 +80,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // 連携の状態（設定画面の表示用）
   if (message.type === "GET_CONNECTION_STATUS") {
     chrome.storage.local
-      .get(["sp_seller_id", "sp_connected_at"])
+      .get(["sp_seller_id", "sp_refresh_token", "sp_connected_at"])
       .then((data) => sendResponse({
-        connected: Boolean(data.sp_seller_id),
+        // getCredentials() と同じ条件（出品者IDとリフレッシュトークンの両方がある）
+        connected: Boolean(data.sp_seller_id && data.sp_refresh_token),
         sellerId: data.sp_seller_id || null,
         connectedAt: data.sp_connected_at || null,
       }))
       .catch(() => sendResponse({ connected: false }));
-    return true;
-  }
-
-  // SP-API認証情報が設定済みかどうかの確認
-  if (message.type === "CHECK_SP_API_CONFIGURED") {
-    getCredentials()
-      .then((creds) => {
-        sendResponse({ configured: creds !== null });
-      })
-      .catch(() => {
-        sendResponse({ configured: false });
-      });
     return true;
   }
 
@@ -198,12 +187,22 @@ async function handleFetchAmazonData(janCode, asin = null) {
   const monthlyStorageFeeDetails = storageFeeResult.details;
 
   // --- 手数料の取得（価格が判明した後に正確な計算） ---
+  // 取得に失敗したときは、販売手数料を価格の15%（税抜）の概算にし、FBA配送手数料は不明（0）として警告を出す。
+  // 手数料0円のまま粗利益を出すと、利益が多めに見えてしまうため。
+  const ESTIMATED_REFERRAL_RATE = 0.15;
   let feesData = { referralFee: 0, fbaFulfillmentFee: 0, totalFees: 0 };
+  let feesError = null;
   if (amazonPrice && amazonPrice > 0) {
     try {
       feesData = await getFeesEstimate(catalogData.asin, amazonPrice, accessToken);
     } catch (err) {
-      console.warn("ResearchDeck: 手数料取得に失敗。概算を使用します。", err.message);
+      console.log("ResearchDeck: 手数料取得に失敗。販売手数料15%の概算を使用します。", err.message);
+      feesData = {
+        referralFee: Math.round(amazonPrice * ESTIMATED_REFERRAL_RATE),
+        fbaFulfillmentFee: 0,
+        totalFees: 0,
+      };
+      feesError = "手数料を取得できなかったため、販売手数料は価格の15%の概算です。FBA配送手数料は含まれていないので、実際の利益はこれより少なくなります。";
     }
   }
 
@@ -245,12 +244,13 @@ async function handleFetchAmazonData(janCode, asin = null) {
       // 価格・手数料
       amazonPrice,
       referralFee: referralFeeTaxed,
-      referralFeeRate: amazonPrice > 0 ? (feesData.referralFee / amazonPrice) : 0.15,
+      referralFeeRate: amazonPrice > 0 ? (feesData.referralFee / amazonPrice) : ESTIMATED_REFERRAL_RATE,
       fbaFulfillmentFee: fbaFulfillmentFee,
       monthlyStorageFee: monthlyStorageFeeVal, // 月間保管手数料（個別の値、税込）
       monthlyStorageFeeDetails, // 保管手数料の計算内訳
       totalFees: totalFeesTaxed, // 保管手数料加算後の手数料合計（税込）
       pricingError, // エラー内容をフロントへ伝播する
+      feesError, // 手数料を取得できず概算にしたときの警告
       rawPricingData, // デバッグ用生データをフロントへ伝播する
 
       // 出品可否
@@ -415,8 +415,8 @@ async function handleTestConnection() {
   }
 
   try {
-    // アクセストークンの取得を試みる
-    const accessToken = await fetchAccessToken(credentials);
+    // 保存済みのトークンを使わず、中継サーバー経由で取り直して、連携が今も有効かを確かめる
+    const accessToken = await fetchAccessToken(credentials, { forceRefresh: true });
 
     if (accessToken) {
       return {

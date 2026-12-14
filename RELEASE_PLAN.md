@@ -143,14 +143,14 @@
 - [x] 使い方のページ（`docs/index.html`、GitHub Pages）を、キー取得マニュアルから使い方の案内に作り直し。旧マニュアル専用の画像 `docs/images/01〜05` は管理から外した。
 - [x] LICENSE を追加（著作権はエメリーマート、無断の複製・改変・再配布は不可）。
 - [x] 問い合わせ窓口: emerymart2021@gmail.com（Emery Mart サイトと同じ）。
-- [ ] 使い方のページに、ダッシュボードと設定画面のスクリーンショットを入れる（フェーズ5の素材と一緒に撮る）。
+- [x] 使い方のページに、ダッシュボードと設定画面のスクリーンショットを入れた（2.0.1 の作業で。`docs/images/dashboard.png`、`docs/images/settings.png`）。
 
 ### フェーズ5: Chrome ウェブストアへの公開
 
 - [ ] Chrome ウェブストアのデベロッパー登録（登録料が必要。アカウントの有無は**未確認**。ユーザーが行う）。
 - [x] アイコン（16/32/48/128、`research-deck/icons/`）を作り、manifest の `icons` と `action.default_icon` に登録。
 - [x] プロモーションタイル 440x280 と 1400x560（`store/`）。
-- [x] スクリーンショット 1280x800 を2枚（`store/screenshot_1_dashboard.png`、`store/screenshot_2_settings.png`。出品者IDはぼかした）。
+- [x] スクリーンショット 1280x800 を2枚（`store/screenshot_1_dashboard.png`、`store/screenshot_2_settings.png`。出品者IDは、2.0.1 の作業でぼかしからベタ塗りに変えた）。
 - [x] デベロッパー登録（トレーダーとして申告）、アイテム作成、zip のアップロード、掲載情報・プライバシー・販売地域（日本、無料、限定公開）の入力。ダッシュボードは Claude in Chrome でも操作できない（Chrome が拡張機能からのウェブストアの操作を禁止）ので、入力はユーザーが行う。
 - [x] 拡張機能 ID を `kpgehbgbomembhilebobkpdpjebboeem` に固定（manifest の `key`）。emery-auth の戻り先を書き換えて deploy（d65685e7）。emery-auth の設定は SedleeAI の別ブランチ `chore/emery-auth-researchdeck`（5d35437、未プッシュ）にある。開発版で連携し直して動作を確認（2026-12-13）。
 - [x] 掲載文・単一用途・権限ごとの理由・データ使用の申告を `CHROMEWEBSTORE.md` に書き直し。カテゴリは「仕事効率化」系に。
@@ -172,18 +172,20 @@
 
 2026-12-13 のコードレビューで見つかった不具合。v2.0.0 の再審査を止めないよう、合格後に 2.0.1 として直す（2026-12-13 ユーザー判断）。2.0.0 を公開するか、公開せずに 2.0.1 を出し直すかは、合格時に決める。
 
-- [ ] SP-API: `!response.ok` の throw が catch に捕まり、4xx でも3回リトライされる。リトライ対象をネットワーク例外・429・5xx に限り、`spApiGet` / `spApiPost` を `spApiRequest` にまとめる。
-- [ ] 「接続を確認する」がキャッシュしたアクセストークン（最大55分）で成功扱いになる。`fetchAccessToken(credentials, { forceRefresh })` を足し、確認時は再取得する。
-- [ ] 再連携が必要かの判定を 400 / 401 の両方に広げる。`connectAmazon()` で `redirectedTo` が空のときの TypeError を防ぐ。
-- [ ] `GET_CONNECTION_STATUS` でリフレッシュトークンの有無も見る。使われていない `CHECK_SP_API_CONFIGURED` を消す。
-- [ ] 手数料が取れないと手数料0円で利益が多めに出る。15% の概算と警告を出すか、エラー表示にする。
-- [ ] `content.js`: 初回計算と更新ボタンの税抜価格を `calculatePointBasePrice` にそろえる。更新ボタンで ASIN だけの Amazon 商品の Amazon 欄が消える。%クーポンが自動更新のたびに二重に引かれる（`shopData.coupon` に合算値を上書きしている）。
-- [ ] `escapeHtml()` を足し、`innerHTML` に入れる外部データと API エラー文字列をエスケープする。`approvalLink` は `https://` だけ許す。
-- [ ] Yahoo の `extractPoints()` / `extractCoupon()` で、共通エリアとおすすめ欄を除外する。LOHACO の表示名を「LOHACO」にする。
-- [ ] `console.warn`（8箇所）を `console.log` にそろえる。カタログ項目の抽出処理の重複をまとめる。未使用の CSS（`options.css`、`docs/style.css`）を消す。
-- [ ] 文書: 使い方のページの「画面の左」を「画面の右（ドラッグで動かせる）」に直し、`<footer class="manual-header">` を `manual-footer` に直す。`CHROMEWEBSTORE.md` の `storage` の説明から「ダッシュボードの表示位置」を消す（実装は `localStorage`）。
-- [ ] ストア用スクリーンショット: 出品者 ID をぼかしからベタ塗りにする。配送先の地名も消す。使い方のページにも載せる。
-- [ ] 2.0.1 の zip を `.DS_Store` 抜きで作り直してストアに上げる（zip はリポジトリに入れない方針のまま）。ルート直下の `research-deck.zip` は Git のフックが毎回作り直すので、消すならフックも止める。
+- [x] SP-API: `!response.ok` の throw が catch に捕まり、4xx でも3回リトライされる。リトライ対象をネットワーク例外・429・5xx に限り、`spApiGet` / `spApiPost` を `spApiRequest` にまとめる。
+- [x] 「接続を確認する」がキャッシュしたアクセストークン（最大55分）で成功扱いになる。`fetchAccessToken(credentials, { forceRefresh })` を足し、確認時は再取得する。
+- [x] 再連携が必要かの判定を 400 / 401 の両方に広げる。`connectAmazon()` で `redirectedTo` が空のときの TypeError を防ぐ。
+- [x] `GET_CONNECTION_STATUS` でリフレッシュトークンの有無も見る。使われていない `CHECK_SP_API_CONFIGURED` を消す。
+- [x] 手数料が取れないと手数料0円で利益が多めに出る。15% の概算と警告を出すか、エラー表示にする。
+- [x] `content.js`: 初回計算と更新ボタンの税抜価格を `calculatePointBasePrice` にそろえる。更新ボタンで ASIN だけの Amazon 商品の Amazon 欄が消える。%クーポンが自動更新のたびに二重に引かれる（`shopData.coupon` に合算値を上書きしている）。
+- [x] `escapeHtml()` を足し、`innerHTML` に入れる外部データと API エラー文字列をエスケープする。`approvalLink` は `https://` だけ許す。
+- [x] Yahoo の `extractPoints()` / `extractCoupon()` で、共通エリアとおすすめ欄を除外する。LOHACO の表示名を「LOHACO」にする。
+- [x] `console.warn`（8箇所）を `console.log` にそろえる。カタログ項目の抽出処理の重複をまとめる。未使用の CSS（`options.css`、`docs/style.css`）を消す。
+- [x] 文書: 使い方のページの「画面の左」を「画面の右（ドラッグで動かせる）」に直し、`<footer class="manual-header">` を `manual-footer` に直す。`CHROMEWEBSTORE.md` の `storage` の説明から「ダッシュボードの表示位置」を消す（実装は `localStorage`）。
+- [x] ストア用スクリーンショット: 出品者 ID をぼかしからベタ塗りにする。配送先の地名も消す。使い方のページにも載せる。
+- [x] 2.0.1 の zip を作った（`store/research-deck-2.0.1.zip`、18ファイル、`key` と隠しファイルなし。2026-12-14）。zip はリポジトリに入れない方針のまま。ルート直下の `research-deck.zip` は Git のフックが毎回作り直すので、そのままにした。
+- [ ] 手元で 2.0.1 を読み込んで動作確認（楽天・Yahoo!・Amazon の商品ページ、%クーポン、更新ボタン、「接続を確認する」）。
+- [ ] 2.0.1 の zip とスクリーンショットをストアに上げて審査に出す（提出はユーザー）。
 
 ### フェーズ6: 公開後
 

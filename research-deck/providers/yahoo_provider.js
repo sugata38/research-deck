@@ -50,7 +50,7 @@ class YahooProvider extends BaseProvider {
           }
         }
       } catch (e) {
-        console.warn("ResearchDeck: __NEXT_DATA__のパースに失敗しました", e);
+        console.log("ResearchDeck: __NEXT_DATA__のパースに失敗しました", e);
       }
     }
 
@@ -208,6 +208,22 @@ class YahooProvider extends BaseProvider {
   }
 
   /**
+   * ポイントやクーポンを探すときに除外する、共通エリア・おすすめ欄のセレクタ
+   * （.agents/rules/general.md の誤検知防止ルール。ほかの商品の情報を拾わないため）
+   */
+  static get EXCLUDED_AREA_SELECTOR() {
+    return "header, footer, nav, menu, [class*='recommend' i], #commonHeader, #commonFooter, #ycgheader, #ycgfooter";
+  }
+
+  /** 共通エリア・おすすめ欄を除いた本文のテキスト */
+  getScanText() {
+    if (!this.doc.body) return "";
+    const clone = this.doc.body.cloneNode(true);
+    clone.querySelectorAll(YahooProvider.EXCLUDED_AREA_SELECTOR).forEach((el) => el.remove());
+    return clone.textContent || "";
+  }
+
+  /**
    * 獲得PayPayポイントの抽出
    */
   extractPoints() {
@@ -216,8 +232,8 @@ class YahooProvider extends BaseProvider {
 
     // 1. ページ全文からすべての空白・改行・カンマを排除し、キーワード周辺からpt付き数値を抽出
     if (this.doc.body) {
-      // 全角半角スペース、改行、タブ、ノーブレークスペース(\u00a0)、カンマを完全に消去
-      const text = this.doc.body.textContent
+      // 共通エリア・おすすめ欄を除いた本文から、全角半角スペース、改行、タブ、ノーブレークスペース(\u00a0)、カンマを完全に消去
+      const text = this.getScanText()
         .replace(/[,、]/g, "")
         .replace(/[\s\u00a0\t\r\n]/g, "");
 
@@ -262,6 +278,7 @@ class YahooProvider extends BaseProvider {
     // 「内訳」周辺からの抽出（最も頑健）
     const allElements = this.doc.getElementsByTagName("*");
     for (const el of allElements) {
+      if (el.closest(YahooProvider.EXCLUDED_AREA_SELECTOR)) continue;
       if (el.textContent && /^(内訳|ポイントの内訳|PayPayの内訳)$/i.test(el.textContent.trim())) {
         let parent = el.parentElement;
         for (let depth = 0; depth < 4; depth++) {
@@ -287,7 +304,8 @@ class YahooProvider extends BaseProvider {
     ];
 
     for (const selector of pointSelectors) {
-      const el = this.doc.querySelector(selector);
+      const el = Array.from(this.doc.querySelectorAll(selector))
+        .find((candidate) => !candidate.closest(YahooProvider.EXCLUDED_AREA_SELECTOR));
       if (el) {
         const text = el.textContent.replace(/[,、]/g, "");
         const match = text.match(/(\d+)\s*(?:ポイント|円相当|円分)/);
@@ -323,7 +341,7 @@ class YahooProvider extends BaseProvider {
         const elements = this.doc.querySelectorAll(selector);
         for (const el of elements) {
           // ヘッダー、フッター、ナビゲーション、メニュー、サイドバー等の共通・広告エリアにあるものは除外
-          if (el.closest("header, footer, nav, [class*='header' i], [class*='footer' i], [class*='menu' i], #commonHeader, #commonFooter, #ycgheader, #ycgfooter")) {
+          if (el.closest(YahooProvider.EXCLUDED_AREA_SELECTOR) || el.closest("[class*='header' i], [class*='footer' i], [class*='menu' i]")) {
             continue;
           }
 

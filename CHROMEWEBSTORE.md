@@ -58,7 +58,7 @@ ResearchDeck は、Amazon 出品者向けの仕入れリサーチ用拡張機能
 | 素材 | 大きさ | ファイル | 状態 |
 |---|---|---|---|
 | ストアのアイコン | 128×128 PNG | `research-deck/icons/icon128.png` | 済み |
-| スクリーンショット（1〜5枚） | 1280×800 PNG/JPEG | `store/screenshot_*.png` | **未**（ユーザーの Chrome で撮る） |
+| スクリーンショット（1〜5枚） | 1280×800 PNG/JPEG | `store/screenshot_*.png` | 済（2枚。出品者IDと配送先の地名はベタ塗りで隠した。2.0.1 で差し替える） |
 | プロモーション タイル（小） | 440×280 PNG | `store/promo_small_440x280.png` | 済み |
 | マーキー プロモーション タイル | 1400×560 PNG | `store/promo_marquee_1400x560.png` | 済み（任意） |
 
@@ -76,7 +76,7 @@ EC サイトの商品ページで実質の仕入れ値を計算し、利用者�
 
 | 権限 | 説明（貼る文面） |
 |---|---|
-| `storage` | Amazon との連携情報（リフレッシュトークンと出品者ID）、一時的なアクセストークン、ダッシュボードの表示位置を、このブラウザ内に保存するために使います。 |
+| `storage` | Amazon との連携情報（リフレッシュトークンと出品者ID）、一時的なアクセストークンを、このブラウザ内に保存するために使います。 |
 | `identity` | 「Amazonと連携する」を押したときに、セラーセントラルの承認画面を開き、承認の結果を受け取るため（chrome.identity.launchWebAuthFlow）に使います。 |
 | ホスト権限 `https://emery-auth.selltana.workers.dev/*` | 提供者（エメリーマート）の認証の中継サーバーです。Amazon の承認と、Amazon へ問い合わせるためのアクセストークンの取得に使います。中継サーバーは何も保存しません。 |
 | ホスト権限 `https://sellingpartnerapi-fe.amazon.com/*` | Amazon Selling Partner API（日本を含む極東地域）から、商品情報・価格・手数料の見積もり・出品制限を取得するために使います。 |
