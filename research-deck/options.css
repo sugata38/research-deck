@@ -227,3 +227,23 @@ body {
 [hidden] {
   display: none !important;
 }
+
+/* 招待コードの入力欄 */
+.rd-invite-input {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 240px;
+  padding: 8px 10px;
+  border: 1px solid #d8d2cb;
+  border-radius: 6px;
+  background-color: #ffffff;
+  font-family: "SF Mono", Menlo, Consolas, monospace;
+  font-size: 14px;
+  letter-spacing: 0.05em;
+  color: #2c2c2c;
+}
+
+.rd-invite-input:focus {
+  outline: none;
+  border-color: #8a7f74;
+}

@@ -1,26 +1,23 @@
 /* ============================================================
    ResearchDeck - スタイルシート
    ジャパンディ（和とスカンジナビアの融合）風ミニマルモダンデザイン
-   視認性重視・楽天の既存デザインを干渉しないよう設計
+   サイドパネル（sidepanel.html）の中だけで使う
    ============================================================ */
 
-/* --- ダッシュボード全体のコンテナ --- */
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #faf8f5;
+}
+
+/* --- ダッシュボード全体のコンテナ（サイドパネルいっぱいに広げる） --- */
 #rd-dashboard {
-  position: fixed;
-  top: 160px; /* 楽天のヘッダーに被らないように初期位置を下にずらす */
-  right: 16px;
-  width: 320px;
-  max-height: calc(100vh - 180px);
-  overflow-y: auto;
-  z-index: 2147483647 !important;
+  min-height: 100vh;
+  box-sizing: border-box;
 
   /* ジャパンディ風の上質な背景 */
   background-color: #faf8f5;
-  border: 1px solid #e8e4df;
-  border-radius: 12px;
-  box-shadow:
-    0 4px 24px rgba(44, 44, 44, 0.08),
-    0 1px 4px rgba(44, 44, 44, 0.04);
 
   /* テキストの基本設定 */
   font-family:
@@ -33,40 +30,28 @@
   font-size: 13px;
   line-height: 1.6;
   color: #2c2c2c;
-
-  /* 表示アニメーション */
-  animation: rd-slideIn 0.35s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-/* スライドインアニメーション */
-@keyframes rd-slideIn {
-  from {
-    opacity: 0;
-    transform: translateX(20px);
-  }
-  to {
-    opacity: 1;
-    transform: translateX(0);
-  }
-}
-
-/* 閉じた時の非表示状態 */
-#rd-dashboard.rd-hidden {
-  display: none;
 }
 
 /* カスタムスクロールバー（ジャパンディ風の控えめなデザイン） */
-#rd-dashboard::-webkit-scrollbar {
+::-webkit-scrollbar {
   width: 4px;
 }
 
-#rd-dashboard::-webkit-scrollbar-track {
+::-webkit-scrollbar-track {
   background: transparent;
 }
 
-#rd-dashboard::-webkit-scrollbar-thumb {
+::-webkit-scrollbar-thumb {
   background-color: #d1ccc6;
   border-radius: 2px;
+}
+
+/* 商品ページを開いていないときの案内 */
+.rd-empty {
+  padding: 24px 4px;
+  font-size: 13px;
+  line-height: 1.8;
+  color: #6b655f;
 }
 
 /* --- ヘッダー --- */
@@ -76,8 +61,7 @@
   justify-content: space-between;
   padding: 16px 20px 12px;
   border-bottom: 1px solid #eae6e1;
-  cursor: move; /* ドラッグ可能であることを示す */
-  user-select: none; /* ドラッグ中にテキストが選択されないようにする */
+  user-select: none;
 }
 
 /* ヘッダー右側のボタン用コンテナ */
@@ -135,25 +119,6 @@
 }
 
 /* 閉じるボタン */
-.rd-close {
-  all: unset;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 28px;
-  height: 28px;
-  border-radius: 6px;
-  font-size: 16px;
-  color: #9c9690;
-  transition: all 0.15s ease;
-}
-
-.rd-close:hover {
-  background-color: #eee9e3;
-  color: #2c2c2c;
-}
-
 /* --- 警告・情報メッセージ --- */
 .rd-alert {
   display: flex;

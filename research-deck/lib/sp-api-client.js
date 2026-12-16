@@ -15,6 +15,38 @@ const MARKETPLACE_ID_JP = "A1VC38T7YXB528";
 // サーバーは何も保存しない。出品者のリフレッシュトークンはこの拡張機能の保存領域（chrome.storage.local）にだけ置く。
 const AUTH_RELAY = "https://emery-auth.selltana.workers.dev/researchdeck";
 
+// --- 招待コード ---
+// ResearchDeck は招待した出品者だけが使う。中継サーバーが、連携の開始とアクセストークンの取得のたびにコードを確かめる。
+// コードは英数字 8〜32 文字（入力のハイフンや小文字はそろえる）。拡張機能の保存領域の rd_invite_code に置く。
+const INVITE_CODE_PATTERN = /^[A-Z0-9]{8,32}$/;
+
+/** 招待コードを大文字・英数字だけにそろえる（中継サーバーの normalizeInviteCode と同じ） */
+function normalizeInviteCode(code) {
+  return String(code ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+}
+
+/**
+ * 招待コードを中継サーバーで確かめる
+ * @throws {Error} 無効なコード、または確かめられなかったとき（利用者に見せる文）
+ */
+async function verifyInviteCode(code) {
+  if (!INVITE_CODE_PATTERN.test(code)) {
+    throw new Error("招待コードを入れてください（英数字 10 文字。ハイフンはあってもなくてもかまいません）。");
+  }
+  let response;
+  try {
+    response = await fetch(`${AUTH_RELAY}/invite`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code }),
+    });
+  } catch {
+    throw new Error("招待コードを確かめられませんでした。通信の状態を確かめて、もう一度お試しください。");
+  }
+  if (response.status === 403) throw new Error("招待コードが違うか、取り消されています。");
+  if (!response.ok) throw new Error(`招待コードを確かめられませんでした (HTTP ${response.status})。時間をおいてもう一度お試しください。`);
+}
+
 // ============================================================
 // トークン管理
 // ============================================================
@@ -26,13 +58,14 @@ const AUTH_RELAY = "https://emery-auth.selltana.workers.dev/researchdeck";
  * @returns {Promise<Object|null>} { refreshToken, sellerId }、未連携ならnull
  */
 async function getCredentials() {
-  const data = await chrome.storage.local.get(["sp_refresh_token", "sp_seller_id"]);
+  const data = await chrome.storage.local.get(["sp_refresh_token", "sp_seller_id", "rd_invite_code"]);
   if (!data.sp_refresh_token || !data.sp_seller_id) {
     return null;
   }
   return {
     refreshToken: data.sp_refresh_token,
     sellerId: data.sp_seller_id,
+    inviteCode: data.rd_invite_code || "",
   };
 }
 
@@ -40,11 +73,12 @@ async function getCredentials() {
  * リフレッシュトークンをアクセストークンに換える（中継サーバー経由）
  * アクセストークンは1時間有効。期限の5分前までは保存済みのものを使う。
  *
- * @param {Object} credentials - 連携情報 { refreshToken }
+ * @param {Object} credentials - 連携情報 { refreshToken, inviteCode }
  * @param {Object} [options]
  * @param {boolean} [options.forceRefresh=false] - true なら保存済みのトークンを使わず、中継サーバーから取り直す（「接続を確認する」用）
  * @returns {Promise<string>} アクセストークン文字列
- * @throws {Error} 取得に失敗した場合。連携が取り消されていれば message は "SP-API_REAUTH_REQUIRED"
+ * @throws {Error} 取得に失敗した場合。連携が取り消されていれば message は "SP-API_REAUTH_REQUIRED"、
+ *   招待コードが無い・取り消されていれば "SP-API_INVITE_INVALID"
  */
 async function fetchAccessToken(credentials, { forceRefresh = false } = {}) {
   const cached = forceRefresh ? {} : await chrome.storage.local.get(["sp_access_token", "sp_token_expires_at"]);
@@ -57,7 +91,7 @@ async function fetchAccessToken(credentials, { forceRefresh = false } = {}) {
   const response = await fetch(`${AUTH_RELAY}/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ refresh_token: credentials.refreshToken }),
+    body: JSON.stringify({ refresh_token: credentials.refreshToken, invite: credentials.inviteCode }),
   });
 
   let body = {};
@@ -72,6 +106,11 @@ async function fetchAccessToken(credentials, { forceRefresh = false } = {}) {
     if ((response.status === 400 || response.status === 401) && (body.error === "invalid_grant" || body.error === "unauthorized_client")) {
       await chrome.storage.local.remove(["sp_access_token", "sp_token_expires_at"]);
       throw new Error("SP-API_REAUTH_REQUIRED");
+    }
+    // 招待コードが無い、または取り消された（中継サーバーが Amazon に聞かずに断った）
+    if (response.status === 403 && body.error === "invalid_code") {
+      await chrome.storage.local.remove(["sp_access_token", "sp_token_expires_at"]);
+      throw new Error("SP-API_INVITE_INVALID");
     }
     throw new Error(`アクセストークンの取得に失敗しました (HTTP ${response.status}${body.error ? `: ${body.error}` : ""})`);
   }
@@ -96,13 +135,17 @@ function createOAuthState() {
 
 /**
  * セラーセントラルの承認画面を開き、承認されたらリフレッシュトークンと出品者IDを保存する
- * 流れ: 中継サーバー /start → セラーセントラルで承認 → 中継サーバー /callback → https://<拡張機能ID>.chromiumapp.org/
+ * 流れ: 招待コードの確認 → 中継サーバー /start → セラーセントラルで承認 → 中継サーバー /callback → https://<拡張機能ID>.chromiumapp.org/
  *
+ * @param {string} rawInviteCode - 設定画面で入れた招待コード
  * @returns {Promise<{sellerId: string}>}
  */
-async function connectAmazon() {
+async function connectAmazon(rawInviteCode) {
+  const inviteCode = normalizeInviteCode(rawInviteCode);
+  await verifyInviteCode(inviteCode);
+
   const state = createOAuthState();
-  const startUrl = `${AUTH_RELAY}/start?state=${encodeURIComponent(state)}`;
+  const startUrl = `${AUTH_RELAY}/start?state=${encodeURIComponent(state)}&invite=${encodeURIComponent(inviteCode)}`;
 
   let redirectedTo;
   try {
@@ -135,12 +178,13 @@ async function connectAmazon() {
     sp_refresh_token: refreshToken,
     sp_seller_id: sellerId,
     sp_connected_at: Date.now(),
+    rd_invite_code: inviteCode,
   });
   return { sellerId };
 }
 
 /**
- * 連携を解除する（この拡張機能に保存したトークンを消す）
+ * 連携を解除する（この拡張機能に保存したトークンを消す。招待コードは、連携し直すときのために残す）
  * Amazon 側の承認の取り消しは、出品者がセラーセントラルの「アプリとサービス → アプリの管理」で行う
  */
 async function disconnectAmazon() {

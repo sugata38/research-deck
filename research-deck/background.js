@@ -63,7 +63,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 
   // Amazon と連携する（設定画面から）
   if (message.type === "CONNECT_AMAZON") {
-    connectAmazon()
+    connectAmazon(message.inviteCode)
       .then((result) => sendResponse({ success: true, sellerId: result.sellerId }))
       .catch((err) => sendResponse({ success: false, error: err.message }));
     return true;
@@ -80,10 +80,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   // 連携の状態（設定画面の表示用）
   if (message.type === "GET_CONNECTION_STATUS") {
     chrome.storage.local
-      .get(["sp_seller_id", "sp_refresh_token", "sp_connected_at"])
+      .get(["sp_seller_id", "sp_refresh_token", "sp_connected_at", "rd_invite_code"])
       .then((data) => sendResponse({
         // getCredentials() と同じ条件（出品者IDとリフレッシュトークンの両方がある）
         connected: Boolean(data.sp_seller_id && data.sp_refresh_token),
+        inviteCode: data.rd_invite_code || "",
         sellerId: data.sp_seller_id || null,
         connectedAt: data.sp_connected_at || null,
       }))
@@ -91,12 +92,6 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
-  // オプション（設定）画面を開くリクエスト
-  if (message.type === "OPEN_OPTIONS_PAGE") {
-    chrome.runtime.openOptionsPage();
-    sendResponse({ success: true });
-    return true;
-  }
 });
 
 // ============================================================
@@ -120,7 +115,7 @@ async function handleFetchAmazonData(janCode, asin = null) {
   } catch (err) {
     return {
       success: false,
-      error: err.message === "SP-API_REAUTH_REQUIRED" ? err.message : `認証エラー: ${err.message}`,
+      error: (err.message === "SP-API_REAUTH_REQUIRED" || err.message === "SP-API_INVITE_INVALID") ? err.message : `認証エラー: ${err.message}`,
     };
   }
 
@@ -434,6 +429,8 @@ async function handleTestConnection() {
       success: false,
       error: err.message === "SP-API_REAUTH_REQUIRED"
         ? "Amazonとの連携が切れています。もう一度「Amazonと連携する」を押してください。"
+        : err.message === "SP-API_INVITE_INVALID"
+        ? "招待コードが無効になっています。新しい招待コードを入れて「連携し直す」を押してください。"
         : `接続テスト失敗: ${err.message}`,
     };
   }
@@ -441,9 +438,10 @@ async function handleTestConnection() {
 
 // ============================================================
 // アイコンクリック時の動作
-// 拡張機能のアイコンをクリックしたら設定画面（Options Page）を開く
+// 拡張機能のアイコンをクリックしたら、サイドパネル（計算結果の表示）を開く。
+// 設定画面は、サイドパネルの歯車から開く
 // ============================================================
 
-chrome.action.onClicked.addListener(() => {
-  chrome.runtime.openOptionsPage();
-});
+chrome.sidePanel
+  .setPanelBehavior({ openPanelOnActionClick: true })
+  .catch((err) => console.error("ResearchDeck: サイドパネルの設定に失敗しました -", err));

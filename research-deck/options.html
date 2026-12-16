@@ -18,11 +18,16 @@
     <!-- 説明 -->
     <div class="rd-options-info">
       <p>ResearchDeck は、Amazon の出品者アカウントと連携して、手数料・出品できるかどうか・販売数の目安を表示します。<br>
-      「Amazonと連携する」を押すとセラーセントラルの画面が開くので、ResearchDeck を承認してください。</p>
+      ResearchDeck は招待した出品者だけが使えます。届いた招待コードを入れて「Amazonと連携する」を押すと、セラーセントラルの画面が開くので、ResearchDeck を承認してください。</p>
     </div>
 
     <!-- 連携の状態 -->
     <div class="rd-options-form">
+      <div class="rd-form-group">
+        <label class="rd-form-label" for="rd-invite-input">招待コード</label>
+        <input type="text" id="rd-invite-input" class="rd-invite-input" placeholder="ABCDE-12345" autocomplete="off" spellcheck="false" maxlength="40">
+        <span class="rd-form-hint">招待コードは、連携の開始と、1時間ごとの Amazon への問い合わせの前に、中継サーバーで確かめます。</span>
+      </div>
       <div class="rd-form-group">
         <span class="rd-form-label">Amazon との連携</span>
         <p id="rd-connection-state" class="rd-connection-state">確認しています…</p>

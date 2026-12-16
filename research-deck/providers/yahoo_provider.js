@@ -209,7 +209,7 @@ class YahooProvider extends BaseProvider {
 
   /**
    * ポイントやクーポンを探すときに除外する、共通エリア・おすすめ欄のセレクタ
-   * （.agents/rules/general.md の誤検知防止ルール。ほかの商品の情報を拾わないため）
+   * （ヘッダー・フッター・おすすめ欄にある、ほかの商品のポイントやクーポンを拾わないため）
    */
   static get EXCLUDED_AREA_SELECTOR() {
     return "header, footer, nav, menu, [class*='recommend' i], #commonHeader, #commonFooter, #ycgheader, #ycgfooter";

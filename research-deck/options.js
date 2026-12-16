@@ -10,6 +10,7 @@ const testBtn = document.getElementById("rd-test-btn");
 const disconnectBtn = document.getElementById("rd-disconnect-btn");
 const disconnectHint = document.getElementById("rd-disconnect-hint");
 const statusDiv = document.getElementById("rd-status");
+const inviteInput = document.getElementById("rd-invite-input");
 
 // ============================================================
 // 表示の更新
@@ -22,6 +23,10 @@ async function refreshConnectionState() {
     status = await chrome.runtime.sendMessage({ type: "GET_CONNECTION_STATUS" });
   } catch (err) {
     console.error("ResearchDeck: 連携の状態を読み込めませんでした -", err);
+  }
+
+  if (status && status.inviteCode && !inviteInput.value) {
+    inviteInput.value = status.inviteCode;
   }
 
   if (status && status.connected) {
@@ -57,10 +62,15 @@ document.addEventListener("DOMContentLoaded", async () => {
 // ============================================================
 
 connectBtn.addEventListener("click", async () => {
+  if (!inviteInput.value.trim()) {
+    showStatus("招待コードを入れてください。", "error");
+    inviteInput.focus();
+    return;
+  }
   connectBtn.disabled = true;
   showStatus("セラーセントラルの画面で ResearchDeck を承認してください…", "info");
   try {
-    const result = await chrome.runtime.sendMessage({ type: "CONNECT_AMAZON" });
+    const result = await chrome.runtime.sendMessage({ type: "CONNECT_AMAZON", inviteCode: inviteInput.value });
     if (result && result.success) {
       showStatus("Amazon と連携しました。", "success");
     } else {
