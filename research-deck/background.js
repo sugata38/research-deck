@@ -34,6 +34,13 @@ chrome.runtime.onInstalled.addListener(async () => {
 // ============================================================
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
+  // ここで受けるのは、この拡張機能のページ（サイドパネル・設定画面）からの依頼だけ。
+  // 商品ページで動く content.js からの依頼は受けない（content.js は RD_PAGE_READY を送るだけで、
+  // Amazon への問い合わせや連携の操作を頼むことはない）。万一ページ側から頼まれても動かないようにしておく。
+  // 設定画面はふつうのタブで開くため sender.tab があるので、送り元のページの URL（chrome-extension://この拡張機能/）で見分ける
+  const fromExtensionPage = typeof sender.url === "string" && sender.url.startsWith(chrome.runtime.getURL(""));
+  if (sender.id !== chrome.runtime.id || !fromExtensionPage) return;
+
   // 非同期処理をラップして、return true でチャネルを維持
   if (message.type === "FETCH_AMAZON_DATA") {
     handleFetchAmazonData(message.janCode, message.asin)
@@ -177,7 +184,8 @@ async function handleFetchAmazonData(janCode, asin = null) {
     console.log("ResearchDeck: Amazon価格の取得に成功しました。価格:", amazonPrice);
   } else if (pricingResult.status === "rejected") {
     pricingError = pricingResult.reason.message || String(pricingResult.reason);
-    console.error("ResearchDeck: Amazon価格の取得に失敗しました。原因:", pricingError);
+    // 価格が無い商品や API の一時的な失敗は仕様どおりのことなので、拡張機能の管理画面が赤くならない console.log で残す
+    console.log("ResearchDeck: Amazon価格の取得に失敗しました。原因:", pricingError);
   }
 
   // --- 出品の内訳（Amazon 直販・FBA・FBM）と、設定に合わせた価格の選び方 ---
@@ -258,7 +266,7 @@ async function handleFetchAmazonData(janCode, asin = null) {
   if (restrictionsResult.status === "fulfilled" && restrictionsResult.value) {
     listingsData = restrictionsResult.value;
   } else if (restrictionsResult.status === "rejected") {
-    console.error("ResearchDeck: 出品制限情報の取得に失敗しました。原因:", restrictionsResult.reason);
+    console.log("ResearchDeck: 出品制限情報の取得に失敗しました。原因:", restrictionsResult.reason);
   }
 
   // --- 8. 月間販売数の推定 ---

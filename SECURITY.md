@@ -19,7 +19,7 @@ ResearchDeck が通信する相手、送る情報、保存する情報、使う�
 | 送り先 | コードの場所 | 送る情報 | 目的 |
 |---|---|---|---|
 | 中継サーバー `/researchdeck/invite` | `verifyInviteCode()` | 招待コード | 連携の前に、招待コードが有効か確かめる |
-| 中継サーバー `/researchdeck/token` | `fetchAccessToken()` | 出品者のリフレッシュトークンと招待コード | 1時間有効のアクセストークンに換える |
+| 中継サーバー `/researchdeck/token` | `fetchAccessToken()`（送るのは中の `requestAccessToken()`。同時に頼まれても1回にまとめる） | 出品者のリフレッシュトークンと招待コード | 1時間有効のアクセストークンに換える |
 | SP-API | `spApiRequest()`（`spApiGet()` / `spApiPost()` から呼ぶ） | 下の表のとおり | Amazon の商品情報・価格・手数料・出品の可否を取る |
 
 SP-API に送る内容（アクセストークンはすべての通信のヘッダーに付きます）:
@@ -38,7 +38,7 @@ Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchW
 3. 中継サーバーの `/researchdeck/callback` に戻ります。
 4. `https://kpgehbgbomembhilebobkpdpjebboeem.chromiumapp.org/` に戻ります。この URL は Chrome が拡張機能に直接渡すもので、インターネット上のサーバーには届きません。
 
-拡張機能の画面から通信を頼めるのは、`research-deck/background.js` の `chrome.runtime.onMessage` に並んでいる5つの依頼だけです。
+拡張機能の画面から通信を頼めるのは、`research-deck/background.js` の `chrome.runtime.onMessage` に並んでいる5つの依頼だけです。受け付けるのは、この拡張機能のページ（サイドパネルと設定画面）から来た依頼だけで、商品ページで動く `content.js` から来た依頼は受けません。
 
 - `FETCH_AMAZON_DATA`: 送るのは JAN と ASIN だけ
 - `TEST_SP_API_CONNECTION`
@@ -69,7 +69,7 @@ Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchW
 | 保存場所 | キー | 中身 | コードの場所 |
 |---|---|---|---|
 | `chrome.storage.local`（この拡張機能専用の保存領域） | `sp_refresh_token`、`sp_seller_id`、`sp_connected_at` | 連携の情報（リフレッシュトークン、出品者ID、連携した日時） | `connectAmazon()` |
-| 同上 | `sp_access_token`、`sp_token_expires_at` | 1時間有効のアクセストークンと期限 | `fetchAccessToken()` |
+| 同上 | `sp_access_token`、`sp_token_expires_at` | 1時間有効のアクセストークンと期限。SP-API から期限切れ・無効と返ったときは消して取り直す | `fetchAccessToken()`、`spApiRequest()` |
 | 同上 | `rd_invite_code` | 招待コード | `connectAmazon()` |
 | 同上 | `rd_price_mode` | 設定画面の「Amazon価格の出し方」 | `options.js` |
 | 同上 | `rd_theme` | 設定画面の「見た目」（`auto`・`light`・`dark` のどれか） | `options.js`（`theme.js` が読む） |

@@ -80,6 +80,10 @@ async function getCredentials() {
  * @throws {Error} 取得に失敗した場合。連携が取り消されていれば message は "SP-API_REAUTH_REQUIRED"、
  *   招待コードが無い・取り消されていれば "SP-API_INVITE_INVALID"
  */
+// 中継サーバーへトークンを取りに行っている最中の Promise。
+// 複数のタブの読み取りが同時に来ても、/token への問い合わせは1回にまとめる
+let tokenRequestInFlight = null;
+
 async function fetchAccessToken(credentials, { forceRefresh = false } = {}) {
   const cached = forceRefresh ? {} : await chrome.storage.local.get(["sp_access_token", "sp_token_expires_at"]);
   if (cached.sp_access_token && cached.sp_token_expires_at) {
@@ -88,6 +92,19 @@ async function fetchAccessToken(credentials, { forceRefresh = false } = {}) {
     }
   }
 
+  if (!tokenRequestInFlight) {
+    tokenRequestInFlight = requestAccessToken(credentials).finally(() => {
+      tokenRequestInFlight = null;
+    });
+  }
+  return tokenRequestInFlight;
+}
+
+/**
+ * 中継サーバーの /token から、アクセストークンを新しく取る（fetchAccessToken の中だけで使う）
+ * 取れたトークンと有効期限は chrome.storage.local に保存する
+ */
+async function requestAccessToken(credentials) {
   const response = await fetch(`${AUTH_RELAY}/token`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -264,6 +281,11 @@ async function spApiRequest(method, path, { params = null, body = null, maxRetri
 
     if (!response.ok) {
       const errorBody = await response.text();
+      // 保存しているアクセストークンが期限前に使えなくなったとき（401、または 403 で access token が期限切れ・無効と言われたとき）は、
+      // 保存分を捨てる。捨てないと、保存した有効期限（最長55分）が来るまで同じエラーが続く。次の問い合わせで取り直す
+      if (response.status === 401 || (response.status === 403 && /access token/i.test(errorBody))) {
+        await chrome.storage.local.remove(["sp_access_token", "sp_token_expires_at"]);
+      }
       throw new SpApiHttpError(`SP-API エラー (${path}, HTTP ${response.status}): ${errorBody}`, response.status);
     }
     return response.json();
@@ -386,7 +408,7 @@ async function searchCatalogByJan(janCode, accessToken) {
       sameJanItems: data.items.slice(1).map(summarizeSameJanItem),
     };
   } catch (err) {
-    console.error("ResearchDeck: Catalog Items API エラー -", err.message);
+    console.log("ResearchDeck: Catalog Items API エラー -", err.message);
     throw err;
   }
 }
@@ -455,7 +477,7 @@ async function getCatalogItemByAsin(asin, accessToken) {
       janCode: ean, // EANを格納
     };
   } catch (err) {
-    console.error("ResearchDeck: Catalog Items API (ASIN) エラー -", err.message);
+    console.log("ResearchDeck: Catalog Items API (ASIN) エラー -", err.message);
     throw err;
   }
 }
@@ -536,7 +558,7 @@ async function getLowestPriceFallback(asin, accessToken) {
         const errMsg = product.errors && product.errors.length > 0 
           ? product.errors[0].message 
           : `API処理エラー (Status: ${product.status})`;
-        console.error(`ResearchDeck: Price API 個別エラー (${asin}) -`, errMsg);
+        console.log(`ResearchDeck: Price API 個別エラー (${asin}) -`, errMsg);
         throw new Error(errMsg);
       }
       
@@ -738,7 +760,7 @@ async function getProductPricing(asin, accessToken) {
         const errMsg = product.errors && product.errors.length > 0 
           ? product.errors[0].message 
           : `API処理エラー (Status: ${product.status})`;
-        console.error(`ResearchDeck: Price API 個別エラー (${asin}) -`, errMsg);
+        console.log(`ResearchDeck: Price API 個別エラー (${asin}) -`, errMsg);
         throw new Error(errMsg);
       }
       
@@ -809,7 +831,7 @@ async function getProductPricing(asin, accessToken) {
 
     return { currentPrice, currencyCode, numberOfNewOffers, rawData: data, rawFallbackData };
   } catch (err) {
-    console.error("ResearchDeck: Product Pricing API エラー -", err.message);
+    console.log("ResearchDeck: Product Pricing API エラー -", err.message);
     throw err;
   }
 }
@@ -910,7 +932,7 @@ async function getFeesEstimate(asin, price, accessToken) {
 
     return { referralFee, fbaFulfillmentFee, totalFees, referralFeeTaxIncluded, fbaFulfillmentFeeTaxIncluded, feeDetails: feeDetailsForLog };
   } catch (err) {
-    console.error("ResearchDeck: Product Fees API エラー -", err.message);
+    console.log("ResearchDeck: Product Fees API エラー -", err.message);
     throw err;
   }
 }
@@ -982,7 +1004,7 @@ async function getListingsRestrictions(asin, sellerId, accessToken) {
       approvalLink,
     };
   } catch (err) {
-    console.error("ResearchDeck: Listings Restrictions API エラー -", err.message);
+    console.log("ResearchDeck: Listings Restrictions API エラー -", err.message);
     throw err;
   }
 }

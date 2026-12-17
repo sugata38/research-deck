@@ -101,7 +101,8 @@ function generateStorageFeeTooltipText(details) {
   
   return `サイズ区分: ${sizeType}${apparelText}\n` +
          `梱包寸法: ${details.longestSide} × ${details.medianSide} × ${details.shortestSide} cm\n` +
-         `重量: ${details.weight} kg\n` +
+         // 重量が Amazon のカタログに無いときは 0 になる。0 kg と出すと誤解されるので、取れなかったと出す
+         `重量: ${details.weight > 0 ? `${details.weight} kg` : "Amazon に登録が無いため不明"}\n` +
          `算出体積: ${formatNumber(details.volume)} cm³\n` +
          `基準単価: ${details.baseRate.toFixed(3)}円 / 1,000cm³\n` +
          `適用時期: ${seasonText}\n` +
@@ -717,7 +718,9 @@ function renderDashboard(shopData, amazonData) {
       refreshBtn.classList.add("rd-spinning");
 
       const tabId = activeTabId;
-      const token = viewToken;
+      // 読み直すときは表示の番号を進める。開いたときに予約した自動の読み直し（1.5〜10秒後）が、
+      // 読み直した結果を古い値で上書きしないようにするため
+      const token = ++viewToken;
       try {
         const response = await extractFromTab(tabId);
         if (token !== viewToken) return;
@@ -933,7 +936,7 @@ function setupCopyClick(elementId) {
       el.textContent = "コピーしました";
       el.classList.add("rd-copied");
       setTimeout(() => { el.innerHTML = copyValueHtml(textToCopy); el.classList.remove("rd-copied"); }, 1500);
-    } catch (err) { console.error("ResearchDeck: コピー失敗", err); }
+    } catch (err) { console.log("ResearchDeck: コピーできませんでした（パネルにフォーカスが無いときなど）", err); }
   });
 }
 
