@@ -72,6 +72,8 @@ Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchW
 | 同上 | `sp_access_token`、`sp_token_expires_at` | 1時間有効のアクセストークンと期限 | `fetchAccessToken()` |
 | 同上 | `rd_invite_code` | 招待コード | `connectAmazon()` |
 | 同上 | `rd_price_mode` | 設定画面の「Amazon価格の出し方」 | `options.js` |
+| 同上 | `rd_theme` | 設定画面の「見た目」（`auto`・`light`・`dark` のどれか） | `options.js`（`theme.js` が読む） |
+| 同上 | `rd_fold` | サイドパネルの「手数料」「詳しいこと」の帯を開いているかどうか | `sidepanel.js` の `setupFolds()` |
 
 ショップのページの `localStorage` や Cookie には、何も保存しません。
 

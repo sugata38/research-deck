@@ -11,6 +11,7 @@ const disconnectBtn = document.getElementById("rd-disconnect-btn");
 const disconnectHint = document.getElementById("rd-disconnect-hint");
 const statusDiv = document.getElementById("rd-status");
 const inviteInput = document.getElementById("rd-invite-input");
+const stateBadge = document.getElementById("rd-connection-badge");
 
 // ============================================================
 // 表示の更新
@@ -31,15 +32,19 @@ async function refreshConnectionState() {
 
   if (status && status.connected) {
     const since = status.connectedAt ? `（${new Date(status.connectedAt).toLocaleDateString("ja-JP")} に連携）` : "";
-    stateText.textContent = `連携しています。出品者ID: ${status.sellerId}${since}`;
+    stateText.textContent = `出品者ID: ${status.sellerId}${since}`;
     stateText.classList.add("rd-connected");
+    stateBadge.textContent = "連携しています";
+    stateBadge.className = "rd-badge rd-badge-ok";
     connectBtn.textContent = "連携し直す";
     testBtn.hidden = false;
     disconnectBtn.hidden = false;
     disconnectHint.hidden = false;
   } else {
-    stateText.textContent = "まだ連携していません。";
+    stateText.textContent = "招待コードを入れて「Amazonと連携する」を押してください。";
     stateText.classList.remove("rd-connected");
+    stateBadge.textContent = "まだ連携していません";
+    stateBadge.className = "rd-badge";
     connectBtn.textContent = "Amazonと連携する";
     testBtn.hidden = true;
     disconnectBtn.hidden = true;
@@ -163,4 +168,22 @@ priceModeSelect.addEventListener("change", async () => {
   await chrome.storage.local.set({ rd_price_mode: mode });
   priceModeSaved.hidden = false;
   setTimeout(() => { priceModeSaved.hidden = true; }, 2000);
+});
+
+// ============================================================
+// 見た目（chrome.storage.local の rd_theme に置く。theme.js がサイドパネルとこの画面に反映する）
+// ============================================================
+const themeRadios = document.querySelectorAll('input[name="rd-theme"]');
+
+chrome.storage.local.get("rd_theme").then(({ rd_theme: value }) => {
+  const theme = RD_THEMES.includes(value) ? value : "auto";
+  themeRadios.forEach((radio) => { radio.checked = radio.value === theme; });
+});
+
+themeRadios.forEach((radio) => {
+  radio.addEventListener("change", async () => {
+    if (!radio.checked) return;
+    const theme = RD_THEMES.includes(radio.value) ? radio.value : "auto";
+    await chrome.storage.local.set({ rd_theme: theme });
+  });
 });

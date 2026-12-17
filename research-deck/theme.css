@@ -1,0 +1,153 @@
+/* ============================================================
+   ResearchDeck - 色と文字の決まり（サイドパネルと設定画面で共有する）
+   せどりーAI（iOS アプリ）の Theme と同じ値。角は直角、色は意味のあるところだけに使う。
+   アイコンに合わせ、構造の線は文字の黒、押せるもの・選んでいるものはアイコンの脚の青（--rd-brand）。
+   緑と赤は黒字・赤字の意味にだけ使う。
+   見た目は <html data-theme> で決める（theme.js が入れる）。
+   auto: Chrome の設定（prefers-color-scheme）に合わせる / light / dark
+   ============================================================ */
+
+:root {
+  color-scheme: light;
+  --rd-bg: #f6f6f7;
+  --rd-surface: #ffffff;
+  --rd-band: #ededef;
+  --rd-field: rgba(0, 0, 0, 0.05);
+  --rd-text: #121214;
+  --rd-sub: #5a5a60;
+  --rd-stroke: rgba(0, 0, 0, 0.08);
+  --rd-brand: #2563eb; /* アイコンの脚の青 */
+  --rd-good: #1c7c36;
+  --rd-caution: #b26a00;
+  --rd-danger: #c62828;
+  --rd-good-tint: rgba(28, 124, 54, 0.1);
+  --rd-danger-tint: rgba(198, 40, 40, 0.08);
+  --rd-caution-tint: rgba(178, 106, 0, 0.1);
+  --rd-link: var(--rd-brand); /* 押せるもの・選んでいるものの印はアイコンの青 */
+  --rd-tip-bg: #121214;
+  --rd-tip-text: #f5f5f7;
+
+  /* バッジの地はライト・ダークで変えない（白い文字が読めるように） */
+  --rd-badge-good: #1c7c36;
+  --rd-badge-caution: #b26a00;
+  --rd-badge-danger: #c62828;
+  --rd-badge-neutral: #5a5a60;
+  --rd-amazon: #ff9900;
+  --rd-amazon-ink: #121214;
+
+  --rd-font: "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Yu Gothic UI", -apple-system, BlinkMacSystemFont, sans-serif;
+  --rd-mono: ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --rd-bg: #0b0b0c;
+    --rd-surface: #161618;
+    --rd-band: #1e1e20;
+    --rd-field: rgba(255, 255, 255, 0.06);
+    --rd-text: #f5f5f7;
+    --rd-sub: #98989d;
+    --rd-stroke: rgba(255, 255, 255, 0.08);
+    --rd-brand: #5b8dff;
+    --rd-good: #4cc46b;
+    --rd-caution: #ffb340;
+    --rd-danger: #ff6b60;
+    --rd-good-tint: rgba(76, 196, 107, 0.12);
+    --rd-danger-tint: rgba(255, 69, 58, 0.14);
+    --rd-caution-tint: rgba(255, 179, 64, 0.12);
+    --rd-link: var(--rd-brand);
+    --rd-tip-bg: #f5f5f7;
+    --rd-tip-text: #121214;
+  }
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --rd-bg: #0b0b0c;
+  --rd-surface: #161618;
+  --rd-band: #1e1e20;
+  --rd-field: rgba(255, 255, 255, 0.06);
+  --rd-text: #f5f5f7;
+  --rd-sub: #98989d;
+  --rd-stroke: rgba(255, 255, 255, 0.08);
+  --rd-brand: #5b8dff;
+  --rd-good: #4cc46b;
+  --rd-caution: #ffb340;
+  --rd-danger: #ff6b60;
+  --rd-good-tint: rgba(76, 196, 107, 0.12);
+  --rd-danger-tint: rgba(255, 69, 58, 0.14);
+  --rd-caution-tint: rgba(255, 179, 64, 0.12);
+  --rd-link: var(--rd-brand);
+  --rd-tip-bg: #f5f5f7;
+  --rd-tip-text: #121214;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background: var(--rd-bg);
+  color: var(--rd-text);
+  font-family: var(--rd-font);
+  font-size: 13px;
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+  -webkit-font-smoothing: antialiased;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+button {
+  font: inherit;
+}
+
+:focus-visible {
+  outline: 2px solid var(--rd-link);
+  outline-offset: -2px;
+}
+
+/* 状態のバッジ（せどりーAI の RowBadge と同じ: 直角・太字・16〜18px の高さ） */
+.rd-badge {
+  display: inline-flex;
+  align-items: center;
+  height: 20px;
+  padding: 0 6px;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--rd-badge-neutral);
+  text-decoration: none;
+}
+
+.rd-badge-ok { background: var(--rd-badge-good); }
+.rd-badge-warn { background: var(--rd-badge-caution); }
+.rd-badge-ng { background: var(--rd-badge-danger); }
+.rd-badge-amazon { background: var(--rd-amazon); color: var(--rd-amazon-ink); }
+a.rd-badge:hover { text-decoration: underline; }
+
+/* 説明の吹き出し（theme.js の setupTips が出す。パネルの端からはみ出さない位置に置く） */
+.rd-tip {
+  position: fixed;
+  z-index: 10;
+  max-width: 260px;
+  padding: 8px 10px;
+  font-size: 11px;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  color: var(--rd-tip-text);
+  background: var(--rd-tip-bg);
+  pointer-events: none;
+}
+
+[data-tip] {
+  cursor: help;
+  text-decoration: underline dotted var(--rd-sub);
+  text-underline-offset: 3px;
+}

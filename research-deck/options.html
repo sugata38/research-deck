@@ -4,49 +4,59 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ResearchDeck - 設定</title>
+  <link rel="icon" href="icons/icon32.png">
+  <link rel="stylesheet" href="theme.css">
   <link rel="stylesheet" href="options.css">
+  <script src="theme.js"></script>
 </head>
 <body>
   <div class="rd-options-container">
-    <!-- ヘッダー -->
-    <div class="rd-options-header">
-      <span class="rd-options-logo-icon">◈</span>
+    <!-- 見出し -->
+    <header class="rd-options-header">
+      <img class="rd-options-logo" src="icons/icon48.png" width="28" height="28" alt="">
       <h1 class="rd-options-title">ResearchDeck</h1>
-      <p class="rd-options-subtitle">設定</p>
-    </div>
+      <span class="rd-options-subtitle">設定</span>
+      <span id="rd-version" class="rd-options-version">v1.0.0</span>
+    </header>
 
     <!-- 説明 -->
-    <div class="rd-options-info">
+    <section class="rd-options-info">
       <p>ResearchDeck は、Amazon の出品者アカウントと連携して、手数料・出品できるかどうか・販売数の目安を表示します。<br>
       ResearchDeck は招待した出品者だけが使えます。届いた招待コードを入れて「Amazonと連携する」を押すと、セラーセントラルの画面が開くので、ResearchDeck を承認してください。</p>
-    </div>
+    </section>
 
-    <!-- 連携の状態 -->
-    <div class="rd-options-form">
+    <!-- 連携 -->
+    <h2 class="rd-band">Amazon との連携</h2>
+    <section class="rd-options-form">
+      <div class="rd-form-group">
+        <span class="rd-form-label">連携の状態</span>
+        <p class="rd-connection-row"><span id="rd-connection-badge" class="rd-badge">確認中</span><span id="rd-connection-state" class="rd-connection-state">確認しています…</span></p>
+        <span class="rd-form-hint">連携の情報（リフレッシュトークンと出品者ID）は、このブラウザの拡張機能の保存領域にだけ保存されます。</span>
+      </div>
       <div class="rd-form-group">
         <label class="rd-form-label" for="rd-invite-input">招待コード</label>
         <input type="text" id="rd-invite-input" class="rd-invite-input" placeholder="ABCDE-12345" autocomplete="off" spellcheck="false" maxlength="40">
         <span class="rd-form-hint">招待コードは、連携の開始と、1時間ごとの Amazon への問い合わせの前に、中継サーバーで確かめます。</span>
       </div>
-      <div class="rd-form-group">
-        <span class="rd-form-label">Amazon との連携</span>
-        <p id="rd-connection-state" class="rd-connection-state">確認しています…</p>
-        <span class="rd-form-hint">連携の情報（リフレッシュトークンと出品者ID）は、このブラウザの拡張機能の保存領域にだけ保存されます。</span>
-      </div>
 
-      <!-- ボタンエリア -->
+      <!-- ボタン -->
       <div class="rd-form-actions">
         <button type="button" id="rd-connect-btn" class="rd-btn rd-btn-primary">Amazonと連携する</button>
         <button type="button" id="rd-test-btn" class="rd-btn rd-btn-secondary" hidden>接続を確認する</button>
       </div>
-      <div class="rd-form-actions">
-        <button type="button" id="rd-disconnect-btn" class="rd-btn rd-btn-secondary" hidden>連携を解除する</button>
+
+      <!-- 結果のメッセージ -->
+      <div id="rd-status" class="rd-status" role="status" hidden></div>
+
+      <div class="rd-form-actions rd-form-actions-sub">
+        <button type="button" id="rd-disconnect-btn" class="rd-btn rd-btn-danger" hidden>連携を解除する</button>
       </div>
       <span id="rd-disconnect-hint" class="rd-form-hint" hidden>「連携を解除する」は、このブラウザに保存した連携の情報を消します。Amazon 側の承認も取り消すときは、セラーセントラルの「アプリとサービス」→「アプリの管理」で ResearchDeck を削除してください。</span>
-    </div>
+    </section>
 
-    <!-- 表示の設定 -->
-    <div class="rd-options-form">
+    <!-- 表示 -->
+    <h2 class="rd-band">表示</h2>
+    <section class="rd-options-form">
       <div class="rd-form-group">
         <label class="rd-form-label" for="rd-price-mode">Amazon価格の出し方</label>
         <select id="rd-price-mode" class="rd-select">
@@ -59,16 +69,23 @@
         <span class="rd-form-hint">利益の計算に使う Amazon価格です。直販は Amazon.co.jp が売っている出品、FBA・FBM はそれぞれの最安値です。最安値は新品の送料込みの価格で、ポイントは含みません。選んだ価格が見つからないときは、カート価格を使います。手数料は FBA で出品した場合の額です。次に商品ページを開いたときから反映されます。</span>
         <span id="rd-price-mode-saved" class="rd-form-hint rd-saved-note" hidden>保存しました</span>
       </div>
-    </div>
 
-    <!-- ステータスメッセージ -->
-    <div id="rd-status" class="rd-status" hidden></div>
+      <div class="rd-form-group">
+        <span class="rd-form-label" id="rd-theme-label">見た目</span>
+        <div class="rd-segment" role="radiogroup" aria-labelledby="rd-theme-label">
+          <label><input type="radio" name="rd-theme" value="auto"><span>Chrome に合わせる</span></label>
+          <label><input type="radio" name="rd-theme" value="light"><span>ライト</span></label>
+          <label><input type="radio" name="rd-theme" value="dark"><span>ダーク</span></label>
+        </div>
+        <span class="rd-form-hint">サイドパネルとこの画面の色です。「Chrome に合わせる」では、Chrome（またはパソコン）の明るい・暗いの設定に合わせて切り替えます。</span>
+      </div>
+    </section>
 
     <!-- フッター -->
-    <div class="rd-options-footer">
-      <p>ResearchDeck <span id="rd-version">v1.0.0</span> — Emery Mart</p>
+    <footer class="rd-options-footer">
+      <p>ResearchDeck — Emery Mart</p>
       <p class="rd-footer-note">商品ページの読み取りと利益の計算は、このブラウザの中で行います</p>
-    </div>
+    </footer>
   </div>
 
   <!-- インラインスクリプトはMV3で禁止のため、外部ファイルで読み込み -->
