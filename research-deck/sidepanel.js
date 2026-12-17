@@ -352,20 +352,27 @@ function productHtml(shopData, amazonData) {
   const title = (amazonData && amazonData.title) || currentPageTitle || "";
   const jan = shopData.janCode || "";
   const asin = (amazonData && amazonData.asin) || "";
+  const { shopLinks, amazonLinks } = searchLinks(shopData, amazonData);
   return `
     <section class="rd-product">
       ${title ? `<div class="rd-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>` : ""}
       <div class="rd-codes">
-        <span class="rd-code">JAN
-          ${jan
-            ? `<button type="button" class="rd-copy" id="rd-copy-jan" title="押すとコピーします" data-copy="${escapeHtml(jan)}">${copyValueHtml(jan)}</button>`
-            : `<span class="rd-missing" id="rd-copy-jan" data-copy="" data-tip="JAN が見つかりませんでした。ページの読み込みが終わってから、右上の読み直すボタンを押してください。">見つかりません</span>`}
-        </span>
-        <span class="rd-code">ASIN
-          ${asin
-            ? `<button type="button" class="rd-copy" id="rd-copy-asin" title="押すとコピーします" data-copy="${escapeHtml(asin)}">${copyValueHtml(asin)}</button>`
-            : `<span id="rd-copy-asin" data-copy="">---</span>`}
-        </span>
+        <div class="rd-code-row">
+          <span class="rd-code">JAN
+            ${jan
+              ? `<button type="button" class="rd-copy" id="rd-copy-jan" title="押すとコピーします" data-copy="${escapeHtml(jan)}">${copyValueHtml(jan)}</button>`
+              : `<span class="rd-missing" id="rd-copy-jan" data-copy="" data-tip="JAN が見つかりませんでした。ページの読み込みが終わってから、右上の読み直すボタンを押してください。">見つかりません</span>`}
+          </span>
+          ${shopLinks}
+        </div>
+        <div class="rd-code-row">
+          <span class="rd-code">ASIN
+            ${asin
+              ? `<button type="button" class="rd-copy" id="rd-copy-asin" title="押すとコピーします" data-copy="${escapeHtml(asin)}">${copyValueHtml(asin)}</button>`
+              : `<span id="rd-copy-asin" data-copy="">---</span>`}
+          </span>
+          ${amazonLinks}
+        </div>
       </div>
     </section>`;
 }
@@ -643,10 +650,10 @@ function detailsHtml(amazonData) {
 }
 
 /**
- * 下に固定の検索リンク（JAN があれば JAN で、無ければ商品名で探す）
+ * JAN・ASIN の行の右に並べる検索ボタン（2.0.3 と同じ位置）。
+ * JAN の行: 楽天・Yahoo（JAN があれば JAN で、無ければ商品名で探す）。ASIN の行: Amazon・シミュ
  */
-function linksHtml(shopData, amazonData) {
-  const links = [];
+function searchLinks(shopData, amazonData) {
   const jan = shopData.janCode || "";
   let query = "";
   let by = "";
@@ -662,16 +669,19 @@ function linksHtml(shopData, amazonData) {
     query = encodeURIComponent(cleanTitle.substring(0, 40));
     by = "キーワード";
   }
+  const shop = [];
   if (query) {
-    links.push(`<a href="https://search.rakuten.co.jp/search/mall/${query}/" target="_blank" rel="noopener noreferrer" title="楽天市場で${by}検索">楽天${EXTERNAL_ICON_SVG}</a>`);
-    links.push(`<a href="https://shopping.yahoo.co.jp/search?p=${query}" target="_blank" rel="noopener noreferrer" title="Yahoo!ショッピングで${by}検索">Yahoo${EXTERNAL_ICON_SVG}</a>`);
+    shop.push(`<a href="https://search.rakuten.co.jp/search/mall/${query}/" target="_blank" rel="noopener noreferrer" title="楽天市場で${by}検索">楽天${EXTERNAL_ICON_SVG}</a>`);
+    shop.push(`<a href="https://shopping.yahoo.co.jp/search?p=${query}" target="_blank" rel="noopener noreferrer" title="Yahoo!ショッピングで${by}検索">Yahoo${EXTERNAL_ICON_SVG}</a>`);
   }
+  const amazon = [];
   const asinQuery = (amazonData && amazonData.asin) ? encodeURIComponent(amazonData.asin) : "";
   if (asinQuery) {
-    links.push(`<a href="https://www.amazon.co.jp/dp/${asinQuery}" target="_blank" rel="noopener noreferrer" title="Amazon の商品ページを開く">Amazon${EXTERNAL_ICON_SVG}</a>`);
-    links.push(`<a href="https://sellercentral.amazon.co.jp/revcal?asin=${asinQuery}" target="_blank" rel="noopener noreferrer" title="FBA料金シミュレーターをこの ASIN で開く">シミュ${EXTERNAL_ICON_SVG}</a>`);
+    amazon.push(`<a href="https://www.amazon.co.jp/dp/${asinQuery}" target="_blank" rel="noopener noreferrer" title="Amazon の商品ページを開く">Amazon${EXTERNAL_ICON_SVG}</a>`);
+    amazon.push(`<a href="https://sellercentral.amazon.co.jp/revcal?asin=${asinQuery}" target="_blank" rel="noopener noreferrer" title="FBA料金シミュレーターをこの ASIN で開く">シミュ${EXTERNAL_ICON_SVG}</a>`);
   }
-  return links.length ? `<nav class="rd-links" aria-label="ほかのサイトで探す">${links.join("")}</nav>` : "";
+  const wrap = (items, label) => items.length ? `<nav class="rd-links" aria-label="${label}">${items.join("")}</nav>` : "";
+  return { shopLinks: wrap(shop, "ほかのサイトで探す"), amazonLinks: wrap(amazon, "Amazon で開く") };
 }
 
 /**
@@ -694,7 +704,6 @@ function renderDashboard(shopData, amazonData) {
       ${isAmazonPage ? purchaseSectionHtml(shopData) : shopSectionHtml(shopData)}
       ${amazonData && !amazonData.error ? feesHtml(amazonData) + detailsHtml(amazonData) : ""}
     </main>
-    ${linksHtml(shopData, amazonData)}
   `;
 
   const newScroll = dashboard.querySelector(".rd-scroll");
