@@ -146,3 +146,21 @@ function showStatus(message, type) {
     }, 5000);
   }
 }
+
+// ============================================================
+// Amazon価格の出し方（拡張機能の保存領域の rd_price_mode に置く。background.js が読む）
+// ============================================================
+const priceModeSelect = document.getElementById("rd-price-mode");
+const priceModeSaved = document.getElementById("rd-price-mode-saved");
+const PRICE_MODES = ["cart", "lowest_all", "direct_fba", "direct_fbm", "fbm"];
+
+chrome.storage.local.get("rd_price_mode").then(({ rd_price_mode: mode }) => {
+  priceModeSelect.value = PRICE_MODES.includes(mode) ? mode : "cart";
+});
+
+priceModeSelect.addEventListener("change", async () => {
+  const mode = PRICE_MODES.includes(priceModeSelect.value) ? priceModeSelect.value : "cart";
+  await chrome.storage.local.set({ rd_price_mode: mode });
+  priceModeSaved.hidden = false;
+  setTimeout(() => { priceModeSaved.hidden = true; }, 2000);
+});

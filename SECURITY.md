@@ -2,7 +2,7 @@
 
 ResearchDeck が通信する相手、送る情報、保存する情報、使う権限を、コードの場所と一緒にまとめました。この文書の説明が正しいかは、示したファイルと関数を読めば確かめられます。食い違いを見つけたときは、下の「連絡先」へお知らせください。
 
-対象のバージョン: 2.0.2（`research-deck/manifest.json` の `version`）。
+対象のバージョン: 2.0.3（`research-deck/manifest.json` の `version`）。
 
 ## 要点
 
@@ -26,8 +26,8 @@ SP-API に送る内容（アクセストークンはすべての通信のヘッ�
 
 | API | 呼んでいる関数 | 送る情報 |
 |---|---|---|
-| Catalog Items `/catalog/2022-04-01/items` | `searchCatalogByJan()`、`getCatalogItemByAsin()` | JAN（EAN）または ASIN |
-| Product Pricing `/products/pricing/v0/...` | `getProductPricing()`、`getLowestPriceFallback()`、`getItemOffersPrice()` | ASIN |
+| Catalog Items `/catalog/2022-04-01/items` | `searchCatalogByJan()`、`getCatalogItemByAsin()`、`findItemsByJan()` | JAN（EAN）または ASIN |
+| Product Pricing `/products/pricing/v0/...` | `getProductPricing()`、`getLowestPriceFallback()`、`getOfferBreakdown()` | ASIN |
 | Product Fees `/products/fees/v0/items/{asin}/feesEstimate` | `getFeesEstimate()` | ASIN と、Amazon の販売価格（SP-API から取った値。ショップの価格ではありません） |
 | Listings Restrictions `/listings/2021-08-01/restrictions` | `getListingsRestrictions()` | ASIN と出品者ID |
 
@@ -71,6 +71,7 @@ Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchW
 | `chrome.storage.local`（この拡張機能専用の保存領域） | `sp_refresh_token`、`sp_seller_id`、`sp_connected_at` | 連携の情報（リフレッシュトークン、出品者ID、連携した日時） | `connectAmazon()` |
 | 同上 | `sp_access_token`、`sp_token_expires_at` | 1時間有効のアクセストークンと期限 | `fetchAccessToken()` |
 | 同上 | `rd_invite_code` | 招待コード | `connectAmazon()` |
+| 同上 | `rd_price_mode` | 設定画面の「Amazon価格の出し方」 | `options.js` |
 
 ショップのページの `localStorage` や Cookie には、何も保存しません。
 

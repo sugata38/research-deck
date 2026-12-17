@@ -143,13 +143,20 @@ async function handleFetchAmazonData(janCode, asin = null) {
 
   console.log("ResearchDeck: ASIN特定 →", catalogData.asin);
 
-  // --- 4〜5. 価格・出品可否を並行取得 ---
+  // --- 4〜6. 価格・出品の内訳・出品可否・同じ JAN の別の ASIN を並行取得 ---
   // それぞれ独立したAPI呼び出しなので、Promise.allSettledで並行実行
-  const [pricingResult, restrictionsResult] = await Promise.allSettled([
-    // 4. Product Pricing API: 現在価格
+  const { rd_price_mode: priceMode = "cart" } = await chrome.storage.local.get("rd_price_mode");
+  const [pricingResult, offersResult, restrictionsResult, sameJanResult] = await Promise.allSettled([
+    // 4. Product Pricing API: カート価格
     getProductPricing(catalogData.asin, accessToken),
+    // 4b. Get Item Offers: Amazon 直販・FBA・FBM の最安値
+    getOfferBreakdown(catalogData.asin, accessToken),
     // 5. Listings Restrictions API: 出品可否
     getListingsRestrictions(catalogData.asin, credentials.sellerId, accessToken),
+    // 6. 同じ JAN の別の ASIN（JAN から探したときは、検索の結果にもう入っている）
+    catalogData.sameJanItems
+      ? Promise.resolve(catalogData.sameJanItems)
+      : (catalogData.janCode ? findItemsByJan(catalogData.janCode, accessToken) : Promise.resolve([])),
   ]);
 
   // --- 価格の取得結果を処理 ---
@@ -172,6 +179,36 @@ async function handleFetchAmazonData(janCode, asin = null) {
     pricingError = pricingResult.reason.message || String(pricingResult.reason);
     console.error("ResearchDeck: Amazon価格の取得に失敗しました。原因:", pricingError);
   }
+
+  // --- 出品の内訳（Amazon 直販・FBA・FBM）と、設定に合わせた価格の選び方 ---
+  let offerBreakdown = null;
+  if (offersResult.status === "fulfilled") {
+    offerBreakdown = offersResult.value;
+  } else {
+    console.log("ResearchDeck: 出品の内訳（Get Item Offers）を取得できませんでした。", offersResult.reason?.message || offersResult.reason);
+  }
+  const cartPrice = amazonPrice;
+  let priceSource = cartPrice !== null ? "カート価格" : null;
+  const selected = selectPriceByMode(priceMode, offerBreakdown);
+  if (selected.price !== null) {
+    amazonPrice = selected.price;
+    priceSource = selected.source;
+  } else if (amazonPrice === null && offerBreakdown && offerBreakdown.lowestAll !== null) {
+    // カート価格も最安値リストも無いときの最後の手段（以前の Get Item Offers へのフォールバックと同じ役目）
+    amazonPrice = offerBreakdown.lowestAll;
+    priceSource = "出品の最安値";
+  }
+  if (amazonPrice !== null) {
+    pricingError = null;
+  }
+  // 選んだ出し方の価格が無く、カート価格で代わりにしたとき
+  const priceFallbackNote = (priceMode !== "cart" && selected.price === null && amazonPrice !== null)
+    ? "設定で選んだ出し方の価格が見つからなかったため、代わりの価格を使っています。"
+    : null;
+
+  const sameJanItems = sameJanResult.status === "fulfilled"
+    ? (sameJanResult.value || []).filter((item) => item.asin && item.asin !== catalogData.asin)
+    : [];
 
   // --- 7. 月間保管手数料の計算 ---
   const storageFeeResult = calculateMonthlyStorageFee(
@@ -201,12 +238,16 @@ async function handleFetchAmazonData(janCode, asin = null) {
     }
   }
 
-  // --- 手数料の計算（販売手数料のみ消費税 10% を適用） ---
-  // Amazonの仕様上、販売手数料（Referral Fee）は税抜表記、その他の手数料（FBA配送代行手数料、保管手数料等）は
-  // すでに税込表記となっているため、販売手数料のみに国内消費税率（10%）を上乗せします。
+  // --- 手数料の計算（消費税 10% を足して、税込みにする） ---
+  // SP-API の FinalFee は、販売手数料も FBA配送手数料も税抜きの額で、TaxAmount は 0 で返ってくる。
+  // 2026-12 に確かめた: FinalFee は料金シミュレーターと同じ額（3,851 円で販売手数料 401 円・FBA 675 円）。
+  // ペイメントの取引明細の手数料は税込み（大口の月額登録料が 4,900 円 + 税 = 5,390 円）で、
+  // 販売手数料はシミュレーターの割合の 1.1 倍になっている。そこで両方に 1.1 を掛ける。
+  // 以前は FBA配送手数料を税込みとみなしてそのまま使っていたため、1 割少なく出ていた。
+  // 応答の TaxAmount から税込みの額が分かったときは、そちらを使う（getFeesEstimate の feeWithTax）。
   const TAX_RATE = 1.10;
-  const referralFeeTaxed = Math.round(feesData.referralFee * TAX_RATE);
-  const fbaFulfillmentFee = feesData.fbaFulfillmentFee; // FBA配送手数料（すでに税込）
+  const referralFeeTaxed = Math.round(feesData.referralFeeTaxIncluded ?? (feesData.referralFee * TAX_RATE));
+  const fbaFulfillmentFee = Math.round(feesData.fbaFulfillmentFeeTaxIncluded ?? (feesData.fbaFulfillmentFee * TAX_RATE)); // FBA配送手数料（税込）
   const monthlyStorageFeeVal = monthlyStorageFee; // 月間保管手数料（すでに税込）
 
   // 各手数料を合計したFBA手数料合計
@@ -238,6 +279,15 @@ async function handleFetchAmazonData(janCode, asin = null) {
 
       // 価格・手数料
       amazonPrice,
+      priceSource, // どの価格を使ったか（カート価格・Amazon直販・FBA最安値・FBM最安値など）
+      priceMode,
+      priceFallbackNote,
+      cartPrice,
+      amazonDirectPrice: offerBreakdown ? offerBreakdown.amazonDirect : null,
+      fbaLowestPrice: offerBreakdown ? offerBreakdown.fbaLowest : null,
+      fbmLowestPrice: offerBreakdown ? offerBreakdown.fbmLowest : null,
+      payout: amazonPrice > 0 ? amazonPrice - totalFeesTaxed : null, // 入金額（販売価格 - 手数料合計）
+      sameJanItems, // 同じ JAN の別の ASIN
       referralFee: referralFeeTaxed,
       referralFeeRate: amazonPrice > 0 ? (feesData.referralFee / amazonPrice) : ESTIMATED_REFERRAL_RATE,
       fbaFulfillmentFee: fbaFulfillmentFee,

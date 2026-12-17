@@ -247,3 +247,19 @@ body {
   outline: none;
   border-color: #8a7f74;
 }
+
+/* Amazon価格の出し方 */
+.rd-select {
+  width: 100%;
+  padding: 8px 10px;
+  font-size: 13px;
+  border: 1px solid #dcd6cf;
+  border-radius: 6px;
+  background: #fff;
+  color: #3d3934;
+}
+
+.rd-saved-note {
+  color: #5a8a5e;
+  font-weight: 700;
+}

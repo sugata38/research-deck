@@ -55,6 +55,10 @@ class AmazonProvider extends BaseProvider {
 
   /**
    * Amazonの商品詳細ページから価格を抽出
+   * ページの作りは商品の種類で違うので、上から順に試して、最初に読めた値を使う。
+   * ファッションなどのページでは span.a-price の a-offscreen が空で、価格は span.priceToPay と
+   * #twister-plus-price-data-price（隠し入力欄）にだけ入っている（2026-12 にサンリオのマスコットで確かめた）。
+   * span.a-price は広告やほかの出品の価格にも使われるので、最後の手段にする。
    * @returns {number} 価格
    */
   extractPrice() {
@@ -63,12 +67,17 @@ class AmazonProvider extends BaseProvider {
       "#price_inside_buybox",
       "#priceblock_ourprice",
       "#priceblock_dealprice",
+      "span.priceToPay span.a-offscreen",
+      "span.priceToPay span.a-price-whole",
+      "span.priceToPay",
+      "#twister-plus-price-data-price",
+      "#corePrice_feature_div span.a-price-whole",
       "span.a-price span.a-offscreen"
     ];
     for (const selector of priceSelectors) {
       const el = this.doc.querySelector(selector);
       if (el) {
-        const text = el.textContent || "";
+        const text = el.tagName === "INPUT" ? (el.value || "") : (el.textContent || "");
         const parsed = parseInt(text.replace(/[^0-9]/g, ""), 10);
         if (!isNaN(parsed) && parsed > 0) {
           return parsed;

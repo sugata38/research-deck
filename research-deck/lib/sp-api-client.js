@@ -219,11 +219,12 @@ class SpApiHttpError extends Error {
  * @param {string} path - APIのパス（例: "/catalog/2022-04-01/items"）
  * @param {Object|null} params - クエリパラメータ（GET 用）
  * @param {Object|null} body - リクエストボディ（POST 用）
+ * @param {number} [maxRetries=3] - 再試行の回数の上限
  * @param {string} accessToken - LWAアクセストークン
  * @returns {Promise<Object>} APIレスポンスのJSONデータ
  */
-async function spApiRequest(method, path, { params = null, body = null } = {}, accessToken) {
-  const MAX_RETRIES = 3;
+async function spApiRequest(method, path, { params = null, body = null, maxRetries = 3 } = {}, accessToken) {
+  const MAX_RETRIES = maxRetries;
   const url = new URL(path, SP_API_ENDPOINT);
   for (const [key, value] of Object.entries(params || {})) {
     if (value !== undefined && value !== null) {
@@ -270,8 +271,8 @@ async function spApiRequest(method, path, { params = null, body = null } = {}, a
 }
 
 /** SP-API への GET */
-function spApiGet(path, params, accessToken) {
-  return spApiRequest("GET", path, { params }, accessToken);
+function spApiGet(path, params, accessToken, { maxRetries } = {}) {
+  return spApiRequest("GET", path, { params, maxRetries }, accessToken);
 }
 
 /** SP-API への POST */
@@ -327,6 +328,23 @@ function extractCatalogSummary(item) {
 }
 
 /**
+ * カタログの識別子から JAN を1つ選ぶ。JAN が複数あるときは、日本の JAN（45・49 で始まる13桁）を優先する
+ *
+ * @param {Array} identifiers - Catalog Items API の identifiers
+ * @returns {string|null} JAN
+ */
+function pickJanCode(identifiers) {
+  if (!Array.isArray(identifiers) || identifiers.length === 0) return null;
+  const jp = identifiers.find((id) => id.marketplaceId === MARKETPLACE_ID_JP) || identifiers[0];
+  const codes = (jp?.identifiers || [])
+    .filter((i) => i.identifierType === "EAN" || i.identifierType === "JAN")
+    .map((i) => String(i.identifier || "").trim())
+    .filter(Boolean);
+  if (codes.length === 0) return null;
+  return codes.find((c) => /^4[59]\d{11}$/.test(c)) || codes[0];
+}
+
+/**
  * Catalog Items API: JANコード（EAN）からASINとカテゴリ情報を取得する
  *
  * @param {string} janCode - JANコード（13桁）
@@ -364,11 +382,40 @@ async function searchCatalogByJan(janCode, accessToken) {
       salesRank,
       dimensions: item.dimensions || null,
       hasVariations,
+      // 同じ JAN の別の ASIN（まとめ売りなど）
+      sameJanItems: data.items.slice(1).map(summarizeSameJanItem),
     };
   } catch (err) {
     console.error("ResearchDeck: Catalog Items API エラー -", err.message);
     throw err;
   }
+}
+
+/** 同じ JAN の別の ASIN を、表示に使う ASIN とタイトルだけにする */
+function summarizeSameJanItem(item) {
+  return { asin: item.asin, title: extractCatalogSummary(item).title };
+}
+
+/**
+ * Catalog Items API: JAN から、その JAN の商品の ASIN をすべて探す（Amazon の商品ページで、同じ JAN の別の ASIN を出すため）
+ *
+ * @param {string} janCode - JANコード
+ * @param {string} accessToken - アクセストークン
+ * @returns {Promise<Array<{asin: string, title: string}>>}
+ */
+async function findItemsByJan(janCode, accessToken) {
+  const data = await spApiGet(
+    "/catalog/2022-04-01/items",
+    {
+      identifiers: janCode,
+      identifiersType: "EAN",
+      marketplaceIds: MARKETPLACE_ID_JP,
+      includedData: "summaries",
+      locale: "ja_JP",
+    },
+    accessToken
+  );
+  return (data.items || []).map(summarizeSameJanItem);
 }
 
 /**
@@ -396,17 +443,7 @@ async function getCatalogItemByAsin(asin, accessToken) {
 
     const { title, categoryName, salesRank, hasVariations } = extractCatalogSummary(item);
 
-    // JANコード (EAN) の抽出
-    let ean = null;
-    if (item.identifiers && item.identifiers.length > 0) {
-      const jpIdentifiers = item.identifiers.find(id => id.marketplaceId === MARKETPLACE_ID_JP) || item.identifiers[0];
-      if (jpIdentifiers && jpIdentifiers.identifiers && jpIdentifiers.identifiers.length > 0) {
-        const eanId = jpIdentifiers.identifiers.find(i => i.identifierType === "EAN");
-        if (eanId) {
-          ean = eanId.identifier;
-        }
-      }
-    }
+    const ean = pickJanCode(item.identifiers);
 
     return {
       asin,
@@ -448,23 +485,25 @@ function getMoneyAmount(moneyObj) {
 }
 
 /**
- * PriceType オブジェクト（LandedPrice / ListingPrice を含む）から数値を安全に抽出する
- * LandedPrice（配送料込み）を優先し、無ければ ListingPrice を使用する
+ * PriceType オブジェクトから、売るときの価格（出品価格 + 送料）を取り出す
+ * 日本の LandedPrice は「出品価格 + 送料 − ポイント」なので、そのまま使うとポイント分だけ安くなる
+ * （2026-12 に料金シミュレーターと比べて分かった。直販の 1% ポイントの分、3,851 円が 3,812 円になっていた）。
+ * そこで ListingPrice + Shipping を優先し、ListingPrice が無いときだけ LandedPrice にポイントを足し戻して使う。
  * @param {Object} priceObj - PriceType オブジェクト
  * @returns {number} 抽出された数値
  */
 function getPriceVal(priceObj) {
   if (!priceObj) return 0;
-  // LandedPrice または landedPrice
-  const landed = priceObj.LandedPrice !== undefined ? priceObj.LandedPrice : priceObj.landedPrice;
-  if (landed) {
-    const amt = getMoneyAmount(landed);
-    if (amt > 0) return amt;
+  const pick = (upper, lower) => (priceObj[upper] !== undefined ? priceObj[upper] : priceObj[lower]);
+  const listing = getMoneyAmount(pick("ListingPrice", "listingPrice"));
+  if (listing > 0) {
+    return listing + getMoneyAmount(pick("Shipping", "shipping"));
   }
-  // ListingPrice または listingPrice
-  const listing = priceObj.ListingPrice !== undefined ? priceObj.ListingPrice : priceObj.listingPrice;
-  if (listing) {
-    return getMoneyAmount(listing);
+  const landed = getMoneyAmount(pick("LandedPrice", "landedPrice"));
+  if (landed > 0) {
+    const points = pick("Points", "points");
+    const pointsValue = points ? getMoneyAmount(points.PointsMonetaryValue || points.pointsMonetaryValue) : 0;
+    return landed + pointsValue;
   }
   return 0;
 }
@@ -552,80 +591,122 @@ async function getLowestPriceFallback(asin, accessToken) {
   }
 }
 
+// Amazon.co.jp が自分で売っている（直販）出品の出品者ID
+const AMAZON_JP_SELLER_ID = "AN1VRQENFRJN5";
+
+/** 2つの価格のうち安いほう（どちらかが null ならもう一方） */
+function minPrice(a, b) {
+  if (a === null || a === undefined) return b ?? null;
+  if (b === null || b === undefined) return a;
+  return Math.min(a, b);
+}
+
 /**
- * Product Pricing API (Get Item Offers) から出品者全体の最安値オファーを取得する
- * カート獲得者がいない、またはGet Pricing APIで情報が取れない場合の最終フォールバック。
- * セラー自身が出品していなくても、他のセラーの価格を含む出品一覧（Offers）から最安値を取得できます。
+ * Product Pricing API (Get Item Offers): 新品の出品を、Amazon 直販・FBA・FBM（自社配送）に分けて最安値を出す
+ * 価格は商品の価格と送料を足したもの（ポイントは含めない）。
+ * Offers は安い順の上位20件までしか返らないので、FBA・FBM の最安値が見つからないときは
+ * Summary.LowestPrices（出品方法ごとの最安値）で補う。
  *
  * @param {string} asin - Amazon商品識別コード
  * @param {string} accessToken - アクセストークン
- * @returns {Promise<Object>} { lowestPrice, rawData }
+ * @returns {Promise<{amazonDirect: number|null, fbaLowest: number|null, fbmLowest: number|null, lowestAll: number|null, rawData: Object}>}
  */
-async function getItemOffersPrice(asin, accessToken) {
-  try {
-    console.log("ResearchDeck: カート価格および最安値が未検出のため、Get Item Offersから取得します...");
-    const data = await spApiGet(
-      `/products/pricing/v0/items/${asin}/offers`,
-      {
-        MarketplaceId: MARKETPLACE_ID_JP,
-        ItemCondition: "New", // 新品のオファーのみ取得
-      },
-      accessToken
-    );
+async function getOfferBreakdown(asin, accessToken) {
+  const data = await spApiGet(
+    `/products/pricing/v0/items/${asin}/offers`,
+    {
+      MarketplaceId: MARKETPLACE_ID_JP,
+      ItemCondition: "New",
+    },
+    accessToken,
+    // Get Item Offers は呼べる回数が少ない（目安は2秒に1回）。混んでいるときに長く待つと、
+    // パネル全体の表示が遅れるので、再試行は1回（2秒）だけにする。取れなければ内訳なしで表示する。
+    { maxRetries: 1 }
+  );
 
-    let lowestPrice = null;
+  let amazonDirect = null;
+  let fbaLowest = null;
+  let fbmLowest = null;
 
-    if (data.payload) {
-      const payload = data.payload;
-      const offers = payload.Offers || payload.offers;
-
-      // 1. payload.Offers から最安値を探す
-      if (offers && offers.length > 0) {
-        for (const offer of offers) {
-          // getItemOffers のレスポンスに含まれるオファー情報の価格オブジェクト
-          // BuyingPrice (または buyingPrice) を優先し、無ければ直接 ListingPrice (または listingPrice) を見る
-          const buyingPriceObj = offer.BuyingPrice || offer.buyingPrice;
-          if (buyingPriceObj) {
-            const price = getPriceVal(buyingPriceObj);
-            if (price > 0 && (lowestPrice === null || price < lowestPrice)) {
-              lowestPrice = price;
-            }
-          } else {
-            // BuyingPrice が無く、直接 ListingPrice / Shipping 等がある場合への対応
-            const price = getPriceVal(offer);
-            if (price > 0 && (lowestPrice === null || price < lowestPrice)) {
-              lowestPrice = price;
-            }
-          }
-        }
-      }
-
-      // 2. Offersから取得できない場合、payload.Summary.LowestPrices から探す
-      const summary = payload.Summary || payload.summary;
-      const lowestPrices = summary ? (summary.LowestPrices || summary.lowestPrices) : null;
-      if (lowestPrice === null && lowestPrices && lowestPrices.length > 0) {
-        for (const priceObj of lowestPrices) {
-          const price = getPriceVal(priceObj);
-          if (price > 0 && (lowestPrice === null || price < lowestPrice)) {
-            lowestPrice = price;
-          }
-        }
-      }
+  const payload = data.payload || {};
+  const offers = payload.Offers || payload.offers || [];
+  for (const offer of offers) {
+    const listing = getMoneyAmount(offer.ListingPrice || offer.listingPrice);
+    if (!(listing > 0)) continue;
+    const price = listing + getMoneyAmount(offer.Shipping || offer.shipping);
+    const sellerId = offer.SellerId || offer.sellerId || "";
+    const isFba = (offer.IsFulfilledByAmazon ?? offer.isFulfilledByAmazon) === true;
+    if (sellerId === AMAZON_JP_SELLER_ID) {
+      amazonDirect = minPrice(amazonDirect, price);
+    } else if (isFba) {
+      fbaLowest = minPrice(fbaLowest, price);
+    } else {
+      fbmLowest = minPrice(fbmLowest, price);
     }
-
-    if (lowestPrice !== null) {
-      console.log("ResearchDeck: Get Item Offers から最安値を取得しました:", lowestPrice);
-    }
-    return { lowestPrice, rawData: data };
-  } catch (err) {
-    console.log("ResearchDeck: Get Item Offers 取得に失敗しました:", err.message);
-    return { lowestPrice: null, rawData: null, error: err.message };
   }
+
+  // 上位20件に入っていなかったときの補い
+  const summary = payload.Summary || payload.summary || {};
+  const lowestPrices = summary.LowestPrices || summary.lowestPrices || [];
+  for (const entry of lowestPrices) {
+    const condition = String(entry.condition || entry.Condition || "").toLowerCase();
+    if (condition && condition !== "new") continue;
+    const channel = String(entry.fulfillmentChannel || entry.FulfillmentChannel || "");
+    const price = getPriceVal(entry);
+    if (!(price > 0)) continue;
+    if (channel === "Merchant" && fbmLowest === null) {
+      fbmLowest = price;
+    } else if (channel === "Amazon" && fbaLowest === null && price !== amazonDirect) {
+      // 出品方法が「Amazon」の最安値には直販も含まれるので、直販と同じ価格なら FBA とはみなさない
+      fbaLowest = price;
+    }
+  }
+
+  return {
+    amazonDirect,
+    fbaLowest,
+    fbmLowest,
+    lowestAll: minPrice(minPrice(amazonDirect, fbaLowest), fbmLowest),
+    rawData: data,
+  };
+}
+
+/**
+ * 設定の「Amazon 価格の出し方」に合わせて、Amazon 直販・FBA・FBM の最安値から1つ選ぶ
+ * 見つからなければ null（呼び出し側でカート価格を使う）
+ *
+ * @param {string} mode - "cart" | "lowest_all" | "direct_fba" | "direct_fbm" | "fbm"
+ * @param {{amazonDirect: number|null, fbaLowest: number|null, fbmLowest: number|null}|null} b
+ * @returns {{price: number|null, source: string|null}}
+ */
+function selectPriceByMode(mode, b) {
+  if (!b || mode === "cart") return { price: null, source: null };
+  const pick = (candidates) => {
+    let best = null;
+    for (const [price, source] of candidates) {
+      if (price !== null && price !== undefined && (best === null || price < best.price)) best = { price, source };
+    }
+    return best;
+  };
+  const direct = [b.amazonDirect, "Amazon直販"];
+  const fba = [b.fbaLowest, "FBA最安値"];
+  const fbm = [b.fbmLowest, "FBM最安値"];
+  let chosen = null;
+  if (mode === "lowest_all") {
+    chosen = pick([direct, fba, fbm]);
+  } else if (mode === "direct_fba") {
+    chosen = pick([direct, fba]) || pick([fbm]);
+  } else if (mode === "direct_fbm") {
+    chosen = pick([direct, fbm]) || pick([fba]);
+  } else if (mode === "fbm") {
+    chosen = pick([fbm]) || pick([direct, fba]);
+  }
+  return chosen || { price: null, source: null };
 }
 
 /**
  * Product Pricing API: ASINのAmazon現在価格を取得する
- * 1. カート価格（Buy Box）、2. 個別オファー最安値、3. Get Pricing APIによる最安値リスト、4. Get Item Offers（最終手段）を順に試行します。
+ * 1. カート価格（Buy Box）、2. 個別オファー最安値、3. Get Pricing APIによる最安値リストを順に試行します。
  *
  * @param {string} asin - Amazon商品識別コード
  * @param {string} accessToken - アクセストークン
@@ -723,27 +804,32 @@ async function getProductPricing(asin, accessToken) {
       }
     }
 
-    // 4. それでも取得できなかった場合（セラーが未出品でLowestOffersが空など）、Get Item Offers APIに最終フォールバック
-    let rawItemOffersData = null;
-    if (currentPrice === null) {
-      const itemOffersResult = await getItemOffersPrice(asin, accessToken);
-      if (itemOffersResult) {
-        currentPrice = itemOffersResult.lowestPrice;
-        rawItemOffersData = itemOffersResult.rawData || itemOffersResult.error;
-      }
-    }
+    // 4. それでも取れないとき（出品が少ない商品など）は、呼び出し側が Get Item Offers（getOfferBreakdown）の最安値を使う。
+    //    Get Item Offers は呼べる回数が少ないので、ここでは呼ばない。
 
-    // デバッグ用として両方のフォールバックデータをマージして返却する
-    const mergedFallbackData = {
-      lowestPriceFallback: rawFallbackData,
-      itemOffersFallback: rawItemOffersData
-    };
-
-    return { currentPrice, currencyCode, numberOfNewOffers, rawData: data, rawFallbackData: mergedFallbackData };
+    return { currentPrice, currencyCode, numberOfNewOffers, rawData: data, rawFallbackData };
   } catch (err) {
     console.error("ResearchDeck: Product Pricing API エラー -", err.message);
     throw err;
   }
+}
+
+/**
+ * 手数料の明細（FeeDetail）から、消費税込みの額を出す
+ * TaxAmount が入っていれば、FinalFee がそれを含んでいるかを FeeAmount・FeePromotion との差で見分ける。
+ * TaxAmount が無い・0 のとき、または見分けられないときは null（呼び出し側の従来の扱いに任せる）。
+ *
+ * @param {Object} feeDetail - FeeDetail
+ * @returns {number|null}
+ */
+function feeWithTax(feeDetail) {
+  const finalFee = getMoneyAmount(feeDetail.FinalFee || feeDetail.finalFee);
+  const tax = getMoneyAmount(feeDetail.TaxAmount || feeDetail.taxAmount);
+  if (!(tax > 0)) return null;
+  const base = getMoneyAmount(feeDetail.FeeAmount || feeDetail.feeAmount) - getMoneyAmount(feeDetail.FeePromotion || feeDetail.feePromotion);
+  if (Math.abs(finalFee - (base + tax)) < 1) return finalFee; // FinalFee が税込み
+  if (Math.abs(finalFee - base) < 1) return finalFee + tax; // FinalFee が税抜き
+  return null;
 }
 
 /**
@@ -777,6 +863,10 @@ async function getFeesEstimate(asin, price, accessToken) {
     let referralFee = 0; // 販売手数料（カテゴリごとに8~15%）
     let fbaFulfillmentFee = 0; // FBA配送手数料
     let totalFees = 0;
+    // 応答の TaxAmount から、消費税込みの額が分かったときだけ入れる（分からなければ null）
+    let referralFeeTaxIncluded = null;
+    let fbaFulfillmentFeeTaxIncluded = null;
+    const feeDetailsForLog = [];
 
     const payload = data.payload;
     const feesEstimateResult = payload ? (payload.FeesEstimateResult || payload.feesEstimateResult) : null;
@@ -789,10 +879,20 @@ async function getFeesEstimate(asin, price, accessToken) {
           const amount = getMoneyAmount(finalFee);
           
           const feeType = feeDetail.FeeType || feeDetail.feeType;
+          const taxIncluded = feeWithTax(feeDetail);
+          feeDetailsForLog.push({
+            feeType,
+            feeAmount: getMoneyAmount(feeDetail.FeeAmount || feeDetail.feeAmount),
+            feePromotion: getMoneyAmount(feeDetail.FeePromotion || feeDetail.feePromotion),
+            taxAmount: getMoneyAmount(feeDetail.TaxAmount || feeDetail.taxAmount),
+            finalFee: amount,
+          });
           if (feeType === "ReferralFee" || feeType === "referralFee") {
             referralFee = amount;
+            referralFeeTaxIncluded = taxIncluded;
           } else if (feeType === "FBAFees" || feeType === "fbaFees" || feeType === "FulfillmentFees" || feeType === "fulfillmentFees") {
             fbaFulfillmentFee = amount;
+            fbaFulfillmentFeeTaxIncluded = taxIncluded;
           }
         }
         // 合計手数料
@@ -805,7 +905,10 @@ async function getFeesEstimate(asin, price, accessToken) {
       }
     }
 
-    return { referralFee, fbaFulfillmentFee, totalFees };
+    // 消費税の扱いを料金シミュレーターと比べて確かめられるように、内訳を出しておく
+    console.log("ResearchDeck: 手数料の内訳（FeeAmount・FeePromotion・TaxAmount・FinalFee）", feeDetailsForLog);
+
+    return { referralFee, fbaFulfillmentFee, totalFees, referralFeeTaxIncluded, fbaFulfillmentFeeTaxIncluded, feeDetails: feeDetailsForLog };
   } catch (err) {
     console.error("ResearchDeck: Product Fees API エラー -", err.message);
     throw err;

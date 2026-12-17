@@ -714,3 +714,44 @@ a.rd-badge:active {
   transform: translateY(0);
 }
 
+
+/* --- 2.0.3: Amazon価格の出どころ・出品の内訳・同じJANの別ASIN --- */
+.rd-price-source {
+  font-size: 10px;
+  color: #9a948d;
+  font-weight: normal;
+  margin-left: 2px;
+}
+
+.rd-offer-breakdown .rd-data-value {
+  color: #6b655f;
+  font-weight: normal;
+  max-width: none;
+  white-space: normal;
+  text-align: right;
+}
+
+.rd-same-jan-row {
+  align-items: flex-start;
+}
+
+.rd-same-jan-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.rd-same-jan-link {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10.5px;
+  color: #6b7f94;
+  text-decoration: none;
+  border: 1px solid #dcd6cf;
+  border-radius: 4px;
+  padding: 1px 4px;
+}
+
+.rd-same-jan-link:hover {
+  background: #f1ede8;
+}

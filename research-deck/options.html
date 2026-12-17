@@ -45,6 +45,22 @@
       <span id="rd-disconnect-hint" class="rd-form-hint" hidden>「連携を解除する」は、このブラウザに保存した連携の情報を消します。Amazon 側の承認も取り消すときは、セラーセントラルの「アプリとサービス」→「アプリの管理」で ResearchDeck を削除してください。</span>
     </div>
 
+    <!-- 表示の設定 -->
+    <div class="rd-options-form">
+      <div class="rd-form-group">
+        <label class="rd-form-label" for="rd-price-mode">Amazon価格の出し方</label>
+        <select id="rd-price-mode" class="rd-select">
+          <option value="cart">カート価格（これまでどおり）</option>
+          <option value="lowest_all">直販・FBA・FBM のうち、いちばん安い価格</option>
+          <option value="direct_fba">直販・FBA のうち安いほう（無ければ FBM）</option>
+          <option value="direct_fbm">直販・FBM のうち安いほう（無ければ FBA）</option>
+          <option value="fbm">FBM（無ければ 直販・FBA のうち安いほう）</option>
+        </select>
+        <span class="rd-form-hint">利益の計算に使う Amazon価格です。直販は Amazon.co.jp が売っている出品、FBA・FBM はそれぞれの最安値です。最安値は新品の送料込みの価格で、ポイントは含みません。選んだ価格が見つからないときは、カート価格を使います。手数料は FBA で出品した場合の額です。次に商品ページを開いたときから反映されます。</span>
+        <span id="rd-price-mode-saved" class="rd-form-hint rd-saved-note" hidden>保存しました</span>
+      </div>
+    </div>
+
     <!-- ステータスメッセージ -->
     <div id="rd-status" class="rd-status" hidden></div>
 

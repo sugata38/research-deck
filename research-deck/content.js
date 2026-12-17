@@ -71,11 +71,11 @@ function isDetailPage() {
 // 3. サイドパネルからの問い合わせに答える
 // ============================================================
 initProvider();
-const isDetail = isDetailPage();
 
 chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
   if (sender.id !== chrome.runtime.id || message?.type !== "RD_EXTRACT") return;
-  if (!isDetail) {
+  // Amazon はページを読み込み直さずに URL を変えることがあるので、問い合わせのたびに確かめる
+  if (!isDetailPage()) {
     sendResponse({ isDetail: false });
     return;
   }
@@ -99,6 +99,29 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
 });
 
 // 商品ページを開いたことをサイドパネルに知らせる（パネルが開いていなければ誰も受け取らない）
-if (isDetail) {
+function notifyPageReady() {
   chrome.runtime.sendMessage({ type: "RD_PAGE_READY" }).catch(() => {});
+}
+
+if (isDetailPage()) {
+  notifyPageReady();
+}
+
+// ============================================================
+// 4. Amazon でバリエーションを切り替えたとき
+// Amazon はバリエーション（色・サイズなど）を切り替えても、ページを読み込み直さずに
+// URL とページの中身だけを書き換えることがある。そのままだとパネルが前の商品のままになるので、
+// 1秒ごとに今の ASIN を見て、変わったらサイドパネルに知らせて読み直してもらう。
+// ============================================================
+if (provider instanceof AmazonProvider) {
+  const currentAsin = () => (isDetailPage() ? provider.extractAsin() : null);
+  let lastAsin = currentAsin();
+  setInterval(() => {
+    if (document.hidden) return;
+    const asin = currentAsin();
+    if (asin !== lastAsin) {
+      lastAsin = asin;
+      notifyPageReady();
+    }
+  }, 1000);
 }

@@ -297,6 +297,44 @@ const EMPTY_MESSAGE = `楽天市場・楽天ブックス・楽天ビック・Yah
 /**
  * ResearchDeckのダッシュボードを、サイドパネルの中に描く
  */
+/**
+ * Amazon 直販・FBA 最安値・FBM 最安値の内訳の行（どれも取れなかったときは出さない）
+ */
+function offerBreakdownHtml(amazonData) {
+  const items = [
+    ["直販", amazonData.amazonDirectPrice],
+    ["FBA", amazonData.fbaLowestPrice],
+    ["FBM", amazonData.fbmLowestPrice],
+  ];
+  if (items.every(([, price]) => price === null || price === undefined)) return "";
+  const text = items
+    .map(([label, price]) => `${label} ${price !== null && price !== undefined ? `¥${formatNumber(price)}` : "なし"}`)
+    .join(" / ");
+  return `
+          <div class="rd-data-row rd-offer-breakdown">
+            <span class="rd-data-label rd-tooltip" data-tooltip="新品の出品の最安値です（送料込み・ポイントは含みません）。どれを Amazon価格に使うかは、設定画面の「Amazon価格の出し方」で選べます">出品の内訳</span>
+            <span class="rd-data-value rd-text-small">${text}</span>
+          </div>`;
+}
+
+/**
+ * 同じ JAN の別の ASIN（まとめ売りなど）の行。無いときは出さない
+ */
+function sameJanItemsHtml(items) {
+  if (!Array.isArray(items) || items.length === 0) return "";
+  const links = items.slice(0, 10).map((item) => {
+    const asin = String(item.asin || "");
+    if (!/^[A-Z0-9]{10}$/i.test(asin)) return "";
+    return `<a href="https://www.amazon.co.jp/dp/${encodeURIComponent(asin)}" target="_blank" rel="noopener noreferrer" class="rd-same-jan-link" title="${escapeHtml(item.title || "")}">${escapeHtml(asin)}</a>`;
+  }).filter(Boolean).join("");
+  if (!links) return "";
+  return `
+          <div class="rd-data-row rd-same-jan-row">
+            <span class="rd-data-label rd-tooltip" data-tooltip="同じ JAN が登録されている別の商品ページ（まとめ売りなど）です。ASIN にマウスを乗せると商品名が出ます">同じJANの別ASIN</span>
+            <span class="rd-data-value rd-same-jan-links">${links}</span>
+          </div>`;
+}
+
 function renderDashboard(shopData, amazonData) {
   const dashboard = document.getElementById("rd-dashboard");
 
@@ -368,9 +406,13 @@ function renderDashboard(shopData, amazonData) {
         </div>
         ${amazonErrorHtml}
         ${feesWarningHtml}
+        ${amazonData.priceFallbackNote ? `<div class="rd-alert rd-alert-info" style="margin-top: 8px; border-color: #f0ddb8; background-color: #fdf5e6; color: #8b6914;">
+           <span class="rd-alert-icon">⚠️</span>
+           <span>${escapeHtml(amazonData.priceFallbackNote)}</span>
+         </div>` : ""}
         <div class="rd-data-grid">
           <div class="rd-data-row">
-            <span class="rd-data-label">Amazon価格</span>
+            <span class="rd-data-label">Amazon価格${amazonData.priceSource ? `<span class="rd-price-source">（${escapeHtml(amazonData.priceSource)}）</span>` : ""}</span>
             <span class="rd-data-value">
               ${amazonData.amazonPrice 
                 ? `¥${formatNumber(amazonData.amazonPrice)}` 
@@ -379,6 +421,7 @@ function renderDashboard(shopData, amazonData) {
                     : "---")}
             </span>
           </div>
+          ${offerBreakdownHtml(amazonData)}
           <div class="rd-data-row">
             <span class="rd-data-label">販売手数料${amazonData.feesError ? "（概算）" : ""}</span>
             <span class="rd-data-value rd-text-fee">-¥${formatNumber(amazonData.referralFee || 0)}</span>
@@ -390,6 +433,10 @@ function renderDashboard(shopData, amazonData) {
           <div class="rd-data-row">
             <span class="rd-data-label">月間保管手数料 (1ヶ月)</span>
             <span class="rd-data-value rd-text-fee ${amazonData.monthlyStorageFeeDetails ? 'rd-tooltip' : ''}" ${amazonData.monthlyStorageFeeDetails ? `data-tooltip="${generateStorageFeeTooltipText(amazonData.monthlyStorageFeeDetails)}"` : ''}>-¥${formatNumber(amazonData.monthlyStorageFee || 0)}</span>
+          </div>
+          <div class="rd-data-row">
+            <span class="rd-data-label rd-tooltip" data-tooltip="Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料を引いた額です">入金額</span>
+            <span class="rd-data-value">${amazonData.payout !== null && amazonData.payout !== undefined ? `¥${formatNumber(amazonData.payout)}` : "---"}</span>
           </div>
           <div class="rd-data-row">
             <span class="rd-data-label">実質仕入れ値</span>
@@ -439,6 +486,7 @@ function renderDashboard(shopData, amazonData) {
             <span class="rd-data-value rd-text-muted">${escapeHtml(amazonData.salesEstimateConfidence)}</span>
           </div>
           ` : ""}
+          ${sameJanItemsHtml(amazonData.sameJanItems)}
         </div>
       </div>
     `;
