@@ -353,6 +353,25 @@ function copyValueHtml(value) {
 }
 
 /**
+ * JAN が無いときの表示
+ * Amazon のページでは、JAN はカタログ（SP-API）から取る。取り終えても無いのは、Amazon に JAN が登録されていないとき
+ * （セット商品など。2026-12 に B0D53P8QL4 で、カタログの識別子が空なのを確かめた）なので、読み直しを勧めない。
+ * ほかのサイトでは、ページから JAN を読めなかったときなので、読み直しを勧める。
+ */
+function missingJanHtml(amazonData) {
+  if (provider.siteName === "Amazon.co.jp") {
+    if (!amazonData) {
+      return `<span class="rd-missing" id="rd-copy-jan" data-copy="">---</span>`;
+    }
+    if (!amazonData.error) {
+      return `<span class="rd-missing rd-missing-none" id="rd-copy-jan" data-copy="" data-tip="Amazon にこの商品の JAN が登録されていません（セット商品などに多いです）。楽天・Yahoo の検索ボタンは、商品名で探します。">なし</span>`;
+    }
+    return `<span class="rd-missing" id="rd-copy-jan" data-copy="" data-tip="Amazon のデータを取れなかったため、JAN が分かりません。">---</span>`;
+  }
+  return `<span class="rd-missing" id="rd-copy-jan" data-copy="" data-tip="JAN が見つかりませんでした。ページの読み込みが終わってから、右上の読み直すボタンを押してください。">見つかりません</span>`;
+}
+
+/**
  * 商品の名前と、JAN・ASIN（押すとコピー）
  */
 function productHtml(shopData, amazonData) {
@@ -368,7 +387,7 @@ function productHtml(shopData, amazonData) {
           <span class="rd-code">JAN
             ${jan
               ? `<button type="button" class="rd-copy" id="rd-copy-jan" title="押すとコピーします" data-copy="${escapeHtml(jan)}">${copyValueHtml(jan)}</button>`
-              : `<span class="rd-missing" id="rd-copy-jan" data-copy="" data-tip="JAN が見つかりませんでした。ページの読み込みが終わってから、右上の読み直すボタンを押してください。">見つかりません</span>`}
+              : missingJanHtml(amazonData)}
           </span>
           ${shopLinks}
         </div>
@@ -622,7 +641,7 @@ function offerBreakdownHtml(amazonData) {
     .join(" / ");
   return `
         <div class="rd-r">
-          <span class="rd-k" data-tip="新品の出品の最安値です（送料込み）。かっこの中は、その出品に付いているポイントです。どれを Amazon価格に使うかは、設定画面の「Amazon価格の出し方」で選べます">出品の内訳</span>
+          <span class="rd-k" data-tip="新品の出品の最安値です。送料込みの価格からポイントを引いた実質の価格で比べています。かっこの中は、その出品に付いているポイントです。どれを Amazon価格に使うかは、設定画面の「Amazon価格の出し方」で選べます">出品の内訳</span>
           <span class="rd-v">${text}</span>
         </div>`;
 }

@@ -130,6 +130,8 @@
 .rd-copy:focus-visible { outline: 2px solid var(--rd-link); }
 
 .rd-missing { font-weight: 700; color: var(--rd-danger); }
+/* Amazon に JAN が登録されていないとき。不具合ではないので赤にしない */
+.rd-missing-none { font-weight: 400; color: var(--rd-sub); }
 
 /* --- 結論の帯（粗利・利益率・出品できるか・主な数字） --- */
 .rd-verdict {

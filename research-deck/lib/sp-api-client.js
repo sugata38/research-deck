@@ -636,13 +636,6 @@ async function getLowestPriceFallback(asin, accessToken) {
 // Amazon.co.jp が自分で売っている（直販）出品の出品者ID
 const AMAZON_JP_SELLER_ID = "AN1VRQENFRJN5";
 
-/** 2つの価格のうち安いほう（どちらかが null ならもう一方） */
-function minPrice(a, b) {
-  if (a === null || a === undefined) return b ?? null;
-  if (b === null || b === undefined) return a;
-  return Math.min(a, b);
-}
-
 /**
  * Product Pricing API (Get Item Offers): 新品の出品を、Amazon 直販・FBA・FBM（自社配送）に分けて最安値を出す
  * 価格は商品の価格と送料を足したもの（ポイントは引かない）。その出品に付いているポイントも一緒に返す。
@@ -666,10 +659,11 @@ async function getOfferBreakdown(asin, accessToken) {
     { maxRetries: 1 }
   );
 
-  // 区分ごとの最安の出品と、その出品に付いているポイント
+  // 区分ごとの最安の出品と、その出品に付いているポイント。
+  // 安さは、価格からポイントを引いた実質の価格で比べる（買う人から見た値段。カートもポイントを踏まえて決まる）
   const best = { direct: null, fba: null, fbm: null };
   const keep = (key, price, points) => {
-    if (best[key] === null || price < best[key].price) best[key] = { price, points };
+    if (best[key] === null || price - points < best[key].price - best[key].points) best[key] = { price, points };
   };
 
   const payload = data.payload || {};
@@ -722,8 +716,13 @@ async function getOfferBreakdown(asin, accessToken) {
 
   const priceOf = (key) => (best[key] ? best[key].price : null);
   const pointsOf = (key) => (best[key] ? best[key].points : 0);
-  const lowestAll = minPrice(minPrice(priceOf("direct"), priceOf("fba")), priceOf("fbm"));
-  const lowestKey = ["direct", "fba", "fbm"].find((key) => priceOf(key) !== null && priceOf(key) === lowestAll);
+  // 3つの区分のうち、実質の価格がいちばん安い出品
+  let lowestKey = null;
+  for (const key of ["direct", "fba", "fbm"]) {
+    if (!best[key]) continue;
+    if (lowestKey === null || best[key].price - best[key].points < best[lowestKey].price - best[lowestKey].points) lowestKey = key;
+  }
+  const lowestAll = lowestKey ? priceOf(lowestKey) : null;
   return {
     amazonDirect: priceOf("direct"),
     fbaLowest: priceOf("fba"),
@@ -740,6 +739,7 @@ async function getOfferBreakdown(asin, accessToken) {
 
 /**
  * 設定の「Amazon 価格の出し方」に合わせて、Amazon 直販・FBA・FBM の最安値から1つ選ぶ
+ * 安さは、価格からポイントを引いた実質の価格で比べる。選んだ出品の価格とポイントを返す
  * 見つからなければ null（呼び出し側でカート価格を使う）
  *
  * @param {string} mode - "cart" | "lowest_all" | "direct_fba" | "direct_fbm" | "fbm"
@@ -751,7 +751,8 @@ function selectPriceByMode(mode, b) {
   const pick = (candidates) => {
     let best = null;
     for (const [price, source, points] of candidates) {
-      if (price !== null && price !== undefined && (best === null || price < best.price)) best = { price, source, points: points || 0 };
+      // 実質の価格（価格 − ポイント）で比べる
+      if (price !== null && price !== undefined && (best === null || price - (points || 0) < best.price - best.points)) best = { price, source, points: points || 0 };
     }
     return best;
   };
