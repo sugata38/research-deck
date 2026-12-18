@@ -372,7 +372,7 @@ function productHtml(shopData, amazonData) {
   return `
     <section class="rd-product">
       <div class="rd-product-top">
-        <div class="rd-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
+        <div class="rd-title">${escapeHtml(title)}</div>
         ${toolsHtml(true)}
       </div>
       <div class="rd-codes">
