@@ -168,11 +168,13 @@ async function handleFetchAmazonData(janCode, asin = null) {
 
   // --- 価格の取得結果を処理 ---
   let amazonPrice = null;
+  let amazonPoints = 0; // Amazon価格に使った出品に付いているポイント
   let numberOfNewOffers = null; // 新品の出品者数（ライバル数）
   let pricingError = null; // エラーメッセージ保持用
   let rawPricingData = null; // デバッグ用生データ
   if (pricingResult.status === "fulfilled" && pricingResult.value) {
     amazonPrice = pricingResult.value.currentPrice;
+    amazonPoints = pricingResult.value.currentPoints || 0;
     numberOfNewOffers = pricingResult.value.numberOfNewOffers;
     rawPricingData = {
       competitivePricing: pricingResult.value.rawData,
@@ -196,16 +198,24 @@ async function handleFetchAmazonData(janCode, asin = null) {
     console.log("ResearchDeck: 出品の内訳（Get Item Offers）を取得できませんでした。", offersResult.reason?.message || offersResult.reason);
   }
   const cartPrice = amazonPrice;
+  // カート価格の応答にポイントが無くても、Get Item Offers のカートと同じ価格なら、そちらのポイントを使う
+  if (cartPrice !== null && amazonPoints === 0 && offerBreakdown && offerBreakdown.buyBox
+      && offerBreakdown.buyBox.price === cartPrice) {
+    amazonPoints = offerBreakdown.buyBox.points || 0;
+  }
   let priceSource = cartPrice !== null ? "カート価格" : null;
   const selected = selectPriceByMode(priceMode, offerBreakdown);
   if (selected.price !== null) {
     amazonPrice = selected.price;
+    amazonPoints = selected.points || 0;
     priceSource = selected.source;
   } else if (amazonPrice === null && offerBreakdown && offerBreakdown.lowestAll !== null) {
     // カート価格も最安値リストも無いときの最後の手段（以前の Get Item Offers へのフォールバックと同じ役目）
     amazonPrice = offerBreakdown.lowestAll;
+    amazonPoints = offerBreakdown.lowestAllPoints || 0;
     priceSource = "出品の最安値";
   }
+  if (!(amazonPrice > 0)) amazonPoints = 0;
   if (amazonPrice !== null) {
     pricingError = null;
   }
@@ -234,7 +244,7 @@ async function handleFetchAmazonData(janCode, asin = null) {
   let feesError = null;
   if (amazonPrice && amazonPrice > 0) {
     try {
-      feesData = await getFeesEstimate(catalogData.asin, amazonPrice, accessToken);
+      feesData = await getFeesEstimate(catalogData.asin, amazonPrice, accessToken, amazonPoints);
     } catch (err) {
       console.log("ResearchDeck: 手数料取得に失敗。販売手数料15%の概算を使用します。", err.message);
       feesData = {
@@ -260,6 +270,14 @@ async function handleFetchAmazonData(janCode, asin = null) {
 
   // 各手数料を合計したFBA手数料合計
   const totalFeesTaxed = referralFeeTaxed + fbaFulfillmentFee + monthlyStorageFeeVal;
+
+  // --- ポイント（出品者負担） ---
+  // Amazon価格に使った出品と同じだけポイントを付けて売ると、売れたときに「Amazonポイントの費用」として入金から引かれる
+  // （取引明細で確かめた: 15,800 円の注文で −158 円）。ポイントは消費税がかからないので、そのまま引く。
+  // 販売手数料と FBA配送手数料は、ポイントを渡して聞いた Amazon の見積もりのまま使う。
+  // ポイントを渡すと、Amazon は価格からポイントを引いた額をもとに販売手数料を出す
+  // （2026-12 に B0D53P8QL4 で確かめた: 8,370 円・2,511pt で、税抜き 870 円が 609 円になった。率は同じ）。
+  const pointsCost = amazonPoints;
 
   // --- 出品可否の取得結果を処理 ---
   let listingsData = { canSell: null, requiresApproval: false, reasons: [], approvalLink: null };
@@ -294,7 +312,11 @@ async function handleFetchAmazonData(janCode, asin = null) {
       amazonDirectPrice: offerBreakdown ? offerBreakdown.amazonDirect : null,
       fbaLowestPrice: offerBreakdown ? offerBreakdown.fbaLowest : null,
       fbmLowestPrice: offerBreakdown ? offerBreakdown.fbmLowest : null,
-      payout: amazonPrice > 0 ? amazonPrice - totalFeesTaxed : null, // 入金額（販売価格 - 手数料合計）
+      amazonDirectPoints: offerBreakdown ? offerBreakdown.amazonDirectPoints : 0,
+      fbaLowestPoints: offerBreakdown ? offerBreakdown.fbaLowestPoints : 0,
+      fbmLowestPoints: offerBreakdown ? offerBreakdown.fbmLowestPoints : 0,
+      amazonPoints: pointsCost, // Amazon価格に使った出品に付いているポイント（出品者負担として利益から引く）
+      payout: amazonPrice > 0 ? amazonPrice - totalFeesTaxed - pointsCost : null, // 入金額（販売価格 - 手数料合計 - ポイント）
       sameJanItems, // 同じ JAN の別の ASIN
       referralFee: referralFeeTaxed,
       referralFeeRate: amazonPrice > 0 ? (feesData.referralFee / amazonPrice) : ESTIMATED_REFERRAL_RATE,

@@ -69,7 +69,8 @@ async function extractFromTab(tabId) {
 
 /**
  * 利益を計算する
- * 粗利益 = Amazon販売価格 - FBA手数料合計 - 実質仕入れ値
+ * 粗利益 = Amazon販売価格 - FBA手数料合計 - ポイント（出品者負担） - 実質仕入れ値
+ * totalFees には、手数料とポイントを足した額を渡す（amazonDeductions）
  */
 function calculateProfit(amazonPrice, totalFees, netCost) {
   if (!amazonPrice || amazonPrice <= 0) {
@@ -83,6 +84,11 @@ function calculateProfit(amazonPrice, totalFees, netCost) {
     profit: Math.round(profit),
     profitRate: Math.round(profitRate * 10) / 10,
   };
+}
+
+/** Amazon価格から引くもの（手数料の合計とポイント）の合計 */
+function amazonDeductions(amazonData) {
+  return (amazonData.totalFees || 0) + (amazonData.amazonPoints || 0);
 }
 
 // ============================================================
@@ -412,7 +418,7 @@ function verdictHtml(shopData, amazonData) {
     </section>`;
   }
 
-  const profitData = calculateProfit(amazonData.amazonPrice, amazonData.totalFees, shopData.netCost);
+  const profitData = calculateProfit(amazonData.amazonPrice, amazonDeductions(amazonData), shopData.netCost);
   const tone = verdictTone(profitData.profit);
 
   const priceHtml = amazonData.amazonPrice
@@ -444,9 +450,9 @@ function verdictHtml(shopData, amazonData) {
         <span class="rd-hero-sub ${profitRateClass(profitData.profitRate)}" id="rd-amazon-profit-rate" title="利益率">${formatPercent(profitData.profitRate)}</span>
       </div>
       <div class="rd-grid3">
-        <div class="rd-kv"><div class="rd-k">Amazon価格</div><div class="rd-v">${priceHtml}</div>${amazonData.priceSource ? `<div class="rd-src">${escapeHtml(amazonData.priceSource)}</div>` : ""}</div>
+        <div class="rd-kv"><div class="rd-k">Amazon価格</div><div class="rd-v">${priceHtml}</div>${amazonData.priceSource || amazonData.amazonPoints > 0 ? `<div class="rd-src">${escapeHtml([amazonData.priceSource, amazonData.amazonPoints > 0 ? `${formatNumber(amazonData.amazonPoints)}pt` : ""].filter(Boolean).join("・"))}</div>` : ""}</div>
         <div class="rd-kv"><div class="rd-k">実質仕入れ値</div><div class="rd-v" id="rd-amazon-net-cost">${formatYen(shopData.netCost)}</div></div>
-        <div class="rd-kv"><div class="rd-k" data-tip="Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料を引いた額です">入金額</div><div class="rd-v">${amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---"}</div></div>
+        <div class="rd-kv"><div class="rd-k" data-tip="Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料と、ポイント（出品者負担）を引いた額です">入金額</div><div class="rd-v">${amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---"}</div></div>
         <div class="rd-kv"><div class="rd-k">月間販売の目安</div><div class="rd-v">${salesHtml}</div></div>
         <div class="rd-kv"><div class="rd-k">ランキング</div><div class="rd-v">${amazonData.salesRank ? `${formatNumber(amazonData.salesRank)}位` : "---"}</div></div>
         <div class="rd-kv"><div class="rd-k">出品者（新品）</div><div class="rd-v">${amazonData.numberOfNewOffers !== null && amazonData.numberOfNewOffers !== undefined ? `${amazonData.numberOfNewOffers}人` : "---"}</div></div>
@@ -468,7 +474,7 @@ function paintProfit(amazonData, netCost) {
   if (amazonNetCostEl) amazonNetCostEl.textContent = formatYen(netCost);
 
   if (!amazonData || !amazonData.amazonPrice) return;
-  const profitData = calculateProfit(amazonData.amazonPrice, amazonData.totalFees, netCost);
+  const profitData = calculateProfit(amazonData.amazonPrice, amazonDeductions(amazonData), netCost);
   const profitEl = document.getElementById("rd-amazon-profit");
   if (profitEl) profitEl.textContent = profitData.profit !== null ? formatYen(profitData.profit) : "---";
   const profitRateEl = document.getElementById("rd-amazon-profit-rate");
@@ -592,7 +598,8 @@ function feesHtml(amazonData) {
         <div class="rd-r"><span class="rd-k">販売手数料${amazonData.feesError ? "（概算）" : ""}</span><span class="rd-v">${formatMinusYen(amazonData.referralFee)}</span></div>
         <div class="rd-r"><span class="rd-k">FBA配送手数料</span><span class="rd-v">${formatMinusYen(amazonData.fbaFulfillmentFee)}</span></div>
         <div class="rd-r"><span class="rd-k"><span${storageTip}>月間保管手数料（1か月）</span></span><span class="rd-v">${formatMinusYen(amazonData.monthlyStorageFee)}</span></div>
-        <div class="rd-r rd-total"><span class="rd-k" data-tip="Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料を引いた額です">入金額</span><span class="rd-v">${amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---"}</span></div>
+        ${amazonData.amazonPoints > 0 ? `<div class="rd-r"><span class="rd-k" data-tip="Amazon価格に使った出品に付いているポイントです。同じだけ付けて売ると、売れたときに「Amazonポイントの費用」として入金から引かれます。手数料ではないので、上の合計には入りません">ポイント（出品者負担）</span><span class="rd-v">${formatMinusYen(amazonData.amazonPoints)}</span></div>` : ""}
+        <div class="rd-r rd-total"><span class="rd-k" data-tip="Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料と、ポイント（出品者負担）を引いた額です">入金額</span><span class="rd-v">${amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---"}</span></div>
       </section>
     </details>`;
 }
@@ -602,17 +609,20 @@ function feesHtml(amazonData) {
  */
 function offerBreakdownHtml(amazonData) {
   const items = [
-    ["直販", amazonData.amazonDirectPrice],
-    ["FBA", amazonData.fbaLowestPrice],
-    ["FBM", amazonData.fbmLowestPrice],
+    ["直販", amazonData.amazonDirectPrice, amazonData.amazonDirectPoints],
+    ["FBA", amazonData.fbaLowestPrice, amazonData.fbaLowestPoints],
+    ["FBM", amazonData.fbmLowestPrice, amazonData.fbmLowestPoints],
   ];
   if (items.every(([, price]) => price === null || price === undefined)) return "";
   const text = items
-    .map(([label, price]) => `${label} ${price !== null && price !== undefined ? `¥${formatNumber(price)}` : "なし"}`)
+    .map(([label, price, points]) => {
+      if (price === null || price === undefined) return `${label} なし`;
+      return `${label} ¥${formatNumber(price)}${points > 0 ? `（${formatNumber(points)}pt）` : ""}`;
+    })
     .join(" / ");
   return `
         <div class="rd-r">
-          <span class="rd-k" data-tip="新品の出品の最安値です（送料込み・ポイントは含みません）。どれを Amazon価格に使うかは、設定画面の「Amazon価格の出し方」で選べます">出品の内訳</span>
+          <span class="rd-k" data-tip="新品の出品の最安値です（送料込み）。かっこの中は、その出品に付いているポイントです。どれを Amazon価格に使うかは、設定画面の「Amazon価格の出し方」で選べます">出品の内訳</span>
           <span class="rd-v">${text}</span>
         </div>`;
 }

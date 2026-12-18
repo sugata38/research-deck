@@ -28,7 +28,7 @@ SP-API に送る内容（アクセストークンはすべての通信のヘッ�
 |---|---|---|
 | Catalog Items `/catalog/2022-04-01/items` | `searchCatalogByJan()`、`getCatalogItemByAsin()`、`findItemsByJan()` | JAN（EAN）または ASIN |
 | Product Pricing `/products/pricing/v0/...` | `getProductPricing()`、`getLowestPriceFallback()`、`getOfferBreakdown()` | ASIN |
-| Product Fees `/products/fees/v0/items/{asin}/feesEstimate` | `getFeesEstimate()` | ASIN と、Amazon の販売価格（SP-API から取った値。ショップの価格ではありません） |
+| Product Fees `/products/fees/v0/items/{asin}/feesEstimate` | `getFeesEstimate()` | ASIN と、Amazon の販売価格・その出品に付いているポイント数（どちらも SP-API から取った値。ショップの価格ではありません） |
 | Listings Restrictions `/listings/2021-08-01/restrictions` | `getListingsRestrictions()` | ASIN と出品者ID |
 
 Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchWebAuthFlow()` でセラーセントラルの承認画面を開きます。流れは次のとおりです。

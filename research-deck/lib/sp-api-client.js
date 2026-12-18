@@ -531,6 +531,22 @@ function getPriceVal(priceObj) {
 }
 
 /**
+ * 価格や出品のオブジェクトから、付いているポイント（pt）を取り出す
+ * PointsNumber が無ければ PointsMonetaryValue（円）で読む。無ければ 0。
+ * 出品者が付けたポイントは、売れたときに「Amazonポイントの費用」として入金から引かれる。
+ * @param {Object} obj - Price・Offer・LowestPrice などの、Points を持つオブジェクト
+ * @returns {number}
+ */
+function getPointsVal(obj) {
+  if (!obj) return 0;
+  const points = obj.Points !== undefined ? obj.Points : obj.points;
+  if (!points) return 0;
+  const number = points.PointsNumber !== undefined ? points.PointsNumber : points.pointsNumber;
+  if (number !== undefined && number !== null && !isNaN(Number(number))) return Math.max(0, Math.round(Number(number)));
+  return Math.max(0, Math.round(getMoneyAmount(points.PointsMonetaryValue || points.pointsMonetaryValue)));
+}
+
+/**
  * Product Pricing API (Get Pricing) から新品の最安値を取得するフォールバック処理
  * カート獲得者（Buy Box）が不在などの理由で competitivePrice から価格が取得できない場合に実行されます。
  * @param {string} asin - Amazon商品識別コード
@@ -568,6 +584,7 @@ async function getLowestPriceFallback(asin, accessToken) {
       const lowestOffers = prodObj ? (prodObj.LowestOffers || prodObj.lowestOffers) : null;
       if (lowestOffers && lowestOffers.length > 0) {
         let lowestPrice = null;
+        let lowestPoints = 0;
         for (const offer of lowestOffers) {
           // 新品のみを判定対象とする
           const condition = offer.lowestOfferCondition || offer.LowestOfferCondition || offer.condition;
@@ -577,13 +594,14 @@ async function getLowestPriceFallback(asin, accessToken) {
               const amount = getPriceVal(priceObj);
               if (amount > 0 && (lowestPrice === null || amount < lowestPrice)) {
                 lowestPrice = amount;
+                lowestPoints = getPointsVal(priceObj);
               }
             }
           }
         }
         if (lowestPrice !== null) {
           console.log("ResearchDeck: Get Pricing から最安値を取得しました:", lowestPrice);
-          return { lowestPrice, rawData: data };
+          return { lowestPrice, lowestPoints, rawData: data };
         }
       }
       
@@ -591,18 +609,20 @@ async function getLowestPriceFallback(asin, accessToken) {
       const offers = prodObj ? (prodObj.Offers || prodObj.offers) : null;
       if (offers && offers.length > 0) {
         let lowestOfferPrice = null;
+        let lowestOfferPoints = 0;
         for (const offer of offers) {
           const buyingPriceObj = offer.BuyingPrice || offer.buyingPrice;
           if (buyingPriceObj) {
             const price = getPriceVal(buyingPriceObj);
             if (price > 0 && (lowestOfferPrice === null || price < lowestOfferPrice)) {
               lowestOfferPrice = price;
+              lowestOfferPoints = getPointsVal(buyingPriceObj);
             }
           }
         }
         if (lowestOfferPrice !== null) {
           console.log("ResearchDeck: Offersリストから価格を取得しました:", lowestOfferPrice);
-          return { lowestPrice: lowestOfferPrice, rawData: data };
+          return { lowestPrice: lowestOfferPrice, lowestPoints: lowestOfferPoints, rawData: data };
         }
       }
     }
@@ -625,7 +645,7 @@ function minPrice(a, b) {
 
 /**
  * Product Pricing API (Get Item Offers): 新品の出品を、Amazon 直販・FBA・FBM（自社配送）に分けて最安値を出す
- * 価格は商品の価格と送料を足したもの（ポイントは含めない）。
+ * 価格は商品の価格と送料を足したもの（ポイントは引かない）。その出品に付いているポイントも一緒に返す。
  * Offers は安い順の上位20件までしか返らないので、FBA・FBM の最安値が見つからないときは
  * Summary.LowestPrices（出品方法ごとの最安値）で補う。
  *
@@ -646,9 +666,11 @@ async function getOfferBreakdown(asin, accessToken) {
     { maxRetries: 1 }
   );
 
-  let amazonDirect = null;
-  let fbaLowest = null;
-  let fbmLowest = null;
+  // 区分ごとの最安の出品と、その出品に付いているポイント
+  const best = { direct: null, fba: null, fbm: null };
+  const keep = (key, price, points) => {
+    if (best[key] === null || price < best[key].price) best[key] = { price, points };
+  };
 
   const payload = data.payload || {};
   const offers = payload.Offers || payload.offers || [];
@@ -656,14 +678,15 @@ async function getOfferBreakdown(asin, accessToken) {
     const listing = getMoneyAmount(offer.ListingPrice || offer.listingPrice);
     if (!(listing > 0)) continue;
     const price = listing + getMoneyAmount(offer.Shipping || offer.shipping);
+    const points = getPointsVal(offer);
     const sellerId = offer.SellerId || offer.sellerId || "";
     const isFba = (offer.IsFulfilledByAmazon ?? offer.isFulfilledByAmazon) === true;
     if (sellerId === AMAZON_JP_SELLER_ID) {
-      amazonDirect = minPrice(amazonDirect, price);
+      keep("direct", price, points);
     } else if (isFba) {
-      fbaLowest = minPrice(fbaLowest, price);
+      keep("fba", price, points);
     } else {
-      fbmLowest = minPrice(fbmLowest, price);
+      keep("fbm", price, points);
     }
   }
 
@@ -676,19 +699,41 @@ async function getOfferBreakdown(asin, accessToken) {
     const channel = String(entry.fulfillmentChannel || entry.FulfillmentChannel || "");
     const price = getPriceVal(entry);
     if (!(price > 0)) continue;
-    if (channel === "Merchant" && fbmLowest === null) {
-      fbmLowest = price;
-    } else if (channel === "Amazon" && fbaLowest === null && price !== amazonDirect) {
+    if (channel === "Merchant" && best.fbm === null) {
+      best.fbm = { price, points: getPointsVal(entry) };
+    } else if (channel === "Amazon" && best.fba === null && price !== (best.direct && best.direct.price)) {
       // 出品方法が「Amazon」の最安値には直販も含まれるので、直販と同じ価格なら FBA とはみなさない
-      fbaLowest = price;
+      best.fba = { price, points: getPointsVal(entry) };
     }
   }
 
+  // カート（新品）のポイント。カート価格を competitivePrice で取ったときに、ポイントが分からない場合の補い
+  let buyBox = null;
+  const buyBoxPrices = summary.BuyBoxPrices || summary.buyBoxPrices || [];
+  for (const entry of buyBoxPrices) {
+    const condition = String(entry.condition || entry.Condition || "").toLowerCase();
+    if (condition && condition !== "new") continue;
+    const price = getPriceVal(entry);
+    if (price > 0) {
+      buyBox = { price, points: getPointsVal(entry) };
+      break;
+    }
+  }
+
+  const priceOf = (key) => (best[key] ? best[key].price : null);
+  const pointsOf = (key) => (best[key] ? best[key].points : 0);
+  const lowestAll = minPrice(minPrice(priceOf("direct"), priceOf("fba")), priceOf("fbm"));
+  const lowestKey = ["direct", "fba", "fbm"].find((key) => priceOf(key) !== null && priceOf(key) === lowestAll);
   return {
-    amazonDirect,
-    fbaLowest,
-    fbmLowest,
-    lowestAll: minPrice(minPrice(amazonDirect, fbaLowest), fbmLowest),
+    amazonDirect: priceOf("direct"),
+    fbaLowest: priceOf("fba"),
+    fbmLowest: priceOf("fbm"),
+    amazonDirectPoints: pointsOf("direct"),
+    fbaLowestPoints: pointsOf("fba"),
+    fbmLowestPoints: pointsOf("fbm"),
+    lowestAll,
+    lowestAllPoints: lowestKey ? pointsOf(lowestKey) : 0,
+    buyBox,
     rawData: data,
   };
 }
@@ -699,20 +744,20 @@ async function getOfferBreakdown(asin, accessToken) {
  *
  * @param {string} mode - "cart" | "lowest_all" | "direct_fba" | "direct_fbm" | "fbm"
  * @param {{amazonDirect: number|null, fbaLowest: number|null, fbmLowest: number|null}|null} b
- * @returns {{price: number|null, source: string|null}}
+ * @returns {{price: number|null, source: string|null, points: number}}
  */
 function selectPriceByMode(mode, b) {
-  if (!b || mode === "cart") return { price: null, source: null };
+  if (!b || mode === "cart") return { price: null, source: null, points: 0 };
   const pick = (candidates) => {
     let best = null;
-    for (const [price, source] of candidates) {
-      if (price !== null && price !== undefined && (best === null || price < best.price)) best = { price, source };
+    for (const [price, source, points] of candidates) {
+      if (price !== null && price !== undefined && (best === null || price < best.price)) best = { price, source, points: points || 0 };
     }
     return best;
   };
-  const direct = [b.amazonDirect, "Amazon直販"];
-  const fba = [b.fbaLowest, "FBA最安値"];
-  const fbm = [b.fbmLowest, "FBM最安値"];
+  const direct = [b.amazonDirect, "Amazon直販", b.amazonDirectPoints];
+  const fba = [b.fbaLowest, "FBA最安値", b.fbaLowestPoints];
+  const fbm = [b.fbmLowest, "FBM最安値", b.fbmLowestPoints];
   let chosen = null;
   if (mode === "lowest_all") {
     chosen = pick([direct, fba, fbm]);
@@ -723,7 +768,7 @@ function selectPriceByMode(mode, b) {
   } else if (mode === "fbm") {
     chosen = pick([fbm]) || pick([direct, fba]);
   }
-  return chosen || { price: null, source: null };
+  return chosen || { price: null, source: null, points: 0 };
 }
 
 /**
@@ -749,6 +794,7 @@ async function getProductPricing(asin, accessToken) {
     );
 
     let currentPrice = null;
+    let currentPoints = 0; // その価格の出品に付いているポイント
     let numberOfNewOffers = null; // 新品の出品者数（ライバル数）
     const currencyCode = "JPY";
 
@@ -777,6 +823,7 @@ async function getProductPricing(asin, accessToken) {
               const amount = getPriceVal(priceObj);
               if (amount > 0) {
                 currentPrice = amount;
+                currentPoints = getPointsVal(priceObj);
                 break; // 最初の有効な価格を採用
               }
             }
@@ -810,6 +857,7 @@ async function getProductPricing(asin, accessToken) {
             const price = getPriceVal(buyingPriceObj);
             if (price > 0 && (currentPrice === null || price < currentPrice)) {
               currentPrice = price;
+              currentPoints = getPointsVal(buyingPriceObj);
             }
           }
         }
@@ -822,6 +870,7 @@ async function getProductPricing(asin, accessToken) {
       const fallbackResult = await getLowestPriceFallback(asin, accessToken);
       if (fallbackResult) {
         currentPrice = fallbackResult.lowestPrice;
+        currentPoints = fallbackResult.lowestPoints || 0;
         rawFallbackData = fallbackResult.rawData || fallbackResult.error;
       }
     }
@@ -829,7 +878,7 @@ async function getProductPricing(asin, accessToken) {
     // 4. それでも取れないとき（出品が少ない商品など）は、呼び出し側が Get Item Offers（getOfferBreakdown）の最安値を使う。
     //    Get Item Offers は呼べる回数が少ないので、ここでは呼ばない。
 
-    return { currentPrice, currencyCode, numberOfNewOffers, rawData: data, rawFallbackData };
+    return { currentPrice, currentPoints, currencyCode, numberOfNewOffers, rawData: data, rawFallbackData };
   } catch (err) {
     console.log("ResearchDeck: Product Pricing API エラー -", err.message);
     throw err;
@@ -860,9 +909,19 @@ function feeWithTax(feeDetail) {
  * @param {string} asin - Amazon商品識別コード
  * @param {number} price - 想定販売価格（円）
  * @param {string} accessToken - アクセストークン
+ * @param {number} [points=0] - 付けるポイント。Amazon は、価格からポイントを引いた額で 1,000 円以下の FBA の料金を決めるので渡す
  * @returns {Promise<Object>} { referralFee, fbaFulfillmentFee, totalFees }
  */
-async function getFeesEstimate(asin, price, accessToken) {
+async function getFeesEstimate(asin, price, accessToken, points = 0) {
+  const priceToEstimateFees = {
+    ListingPrice: {
+      CurrencyCode: "JPY",
+      Amount: price,
+    },
+  };
+  if (points > 0) {
+    priceToEstimateFees.Points = { PointsNumber: points };
+  }
   try {
     const data = await spApiPost(
       `/products/fees/v0/items/${asin}/feesEstimate`,
@@ -870,12 +929,7 @@ async function getFeesEstimate(asin, price, accessToken) {
         FeesEstimateRequest: {
           MarketplaceId: MARKETPLACE_ID_JP,
           IsAmazonFulfilled: true, // FBA前提
-          PriceToEstimateFees: {
-            ListingPrice: {
-              CurrencyCode: "JPY",
-              Amount: price,
-            },
-          },
+          PriceToEstimateFees: priceToEstimateFees,
           Identifier: `rd-${asin}`, // リクエスト識別子
         },
       },
