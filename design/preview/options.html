@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>ResearchDeck 設定（確認用）</title>
+  <script src="stub.js"></script>
+</head>
+<body>
+  <script>
+    // research-deck/options.html の中身をそのまま読み込み、見本のデータで動かす（確認用だけ）
+    (async () => {
+      const base = "../../research-deck/";
+      const html = await (await fetch(base + "options.html")).text();
+      const doc = new DOMParser().parseFromString(html, "text/html");
+      for (const link of doc.querySelectorAll('link[rel="stylesheet"]')) {
+        const el = document.createElement("link");
+        el.rel = "stylesheet";
+        el.href = base + link.getAttribute("href");
+        document.head.appendChild(el);
+      }
+      doc.querySelectorAll("script").forEach((s) => s.remove());
+      doc.querySelectorAll("img[src]").forEach((img) => img.setAttribute("src", base + img.getAttribute("src")));
+      document.body.innerHTML = doc.body.innerHTML;
+      for (const src of ["theme.js", "options.js"]) {
+        await new Promise((resolve) => {
+          const s = document.createElement("script");
+          s.src = base + src;
+          s.onload = resolve;
+          document.body.appendChild(s);
+        });
+      }
+      document.dispatchEvent(new Event("DOMContentLoaded"));
+    })();
+  </script>
+</body>
+</html>

@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>ストア画像 2: 設定画面</title>
+<link rel="stylesheet" href="shots.css">
+<style>
+  .frame { left: 724px; top: 36px; width: 520px; height: 728px; }
+  /* 設定画面は 640px 幅で描いて 0.8125 倍に縮める（520px） */
+  .frame iframe { width: 640px; height: 896px; border: 0; transform: scale(0.8125); transform-origin: 0 0; }
+</style>
+</head>
+<body>
+  <div class="copy">
+    <div class="bar"></div>
+    <h1>ボタンひとつで<br>Amazonと連携</h1>
+    <ul>
+      <li>開発者キーの入力は不要</li>
+      <li>届いた招待コードを入れて連携するだけ</li>
+      <li>連携の情報はこのブラウザの中にだけ保存</li>
+      <li>いつでも連携を解除できます</li>
+    </ul>
+  </div>
+  <div class="frame"><iframe id="opt" src="../preview/options.html?theme=light"></iframe></div>
+  <script>
+    // 出品者 ID は写さない（灰色の帯で隠す）。招待コードには見本の値を入れる
+    const timer = setInterval(() => {
+      const doc = document.getElementById("opt").contentDocument;
+      const state = doc && doc.getElementById("rd-connection-state");
+      if (!state || !state.textContent.includes("出品者ID")) return;
+      clearInterval(timer);
+      state.innerHTML = state.textContent.replace(/出品者ID: \S+?（/, '出品者ID: <span class="mask"></span>（');
+      const style = doc.createElement("style");
+      style.textContent = ".mask{display:inline-block;width:120px;height:1em;vertical-align:-2px;background:#c9c9ce}";
+      doc.head.appendChild(style);
+      const invite = doc.getElementById("rd-invite-input");
+      if (invite) invite.value = "ABCDE-12345";
+      document.body.dataset.ready = "1";
+    }, 50);
+  </script>
+</body>
+</html>

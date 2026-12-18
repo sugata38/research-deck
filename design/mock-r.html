@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>R と D のアイコン案</title>
+<style>
+  body { margin: 0; padding: 24px; background: #e9e9ec; font-family: "Hiragino Sans", sans-serif; color: #121214; }
+  h1 { font-size: 18px; margin: 0 0 16px; }
+  .row { display: flex; gap: 20px; flex-wrap: wrap; }
+  .card { background: #fff; padding: 14px; width: 330px; }
+  .card h3 { margin: 0 0 4px; font-size: 14px; }
+  .card p { margin: 0 0 10px; font-size: 12px; color: #5a5a60; line-height: 1.6; min-height: 58px; }
+  .sizes { display: flex; gap: 10px; align-items: flex-end; }
+  .tb { margin-top: 10px; display: flex; }
+  .tb div { display: flex; align-items: center; gap: 8px; padding: 6px 10px; font-size: 11px; }
+  .tb .l { background: #f1f3f4; } .tb .d { background: #35363a; color: #ddd; }
+</style>
+</head>
+<body>
+<h1>R と D の両方が読めるアイコン案（左端は せどりーAI の S.）</h1>
+<div class="row" id="row"></div>
+<script>
+// 1024 の枠。太さ 95・輪の外の半径 147・内の半径 52（せどりーAI の S. と同じ）
+// D の部品: 縦の棒（y253〜547）と右の半円の輪
+const D = `<path fill-rule="evenodd" d="M248 253H420A147 147 0 0 1 420 547H248ZM343 348H420A52 52 0 0 1 420 452H343Z"/>`;
+const S = `<path d="M542 400A147 147 0 1 0 395 547L395 452A52 52 0 1 1 447 400Z"/><path d="M457 483A147 147 0 1 1 310 630L405 630A52 52 0 1 0 457 578Z"/>`;
+const STUB = `<rect x="248" y="587" width="95" height="190"/>`;
+// 点（四角）を無くした分、文字を真ん中に寄せる（幅 248〜567 の中心を 512 に）
+const SHIFT = 104;
+const LEG_SLANT = `<path d="M430 587H525L567 777H472Z"/>`;          // 案1-a の脚（点を兼ねる）
+const LEG_BLOCK = `<rect x="472" y="682" width="95" height="95"/>`;    // 脚を四角にして点を兼ねる
+const COLORS = [
+  { name: "オレンジ", light: "#f26b1d", dark: "#ff8a3d" },
+  { name: "青", light: "#2563eb", dark: "#5b8dff" },
+  { name: "紫", light: "#6a4c93", dark: "#a383d6" },
+];
+const SHAPES = [
+  { name: "斜めの脚が点を兼ねる", leg: LEG_SLANT },
+  { name: "四角の脚が点を兼ねる", leg: LEG_BLOCK },
+];
+function iconColored(shape, color, size, dark, tight) {
+  const bg = dark ? "#121214" : "#f6f6f7", fg = dark ? "#f2f2f4" : "#121214", ac = dark ? color.dark : color.light;
+  const vb = tight ? `${169 + SHIFT - 104} 163 704 704` : "0 0 1024 1024";
+  return `<svg width="${size}" height="${size}" viewBox="${vb}"><rect x="-10" y="-10" width="1044" height="1044" fill="${bg}"/><g transform="translate(${SHIFT} 0)"><g fill="${fg}">${D}${STUB}</g><g fill="${ac}">${shape.leg}</g></g></svg>`;
+}
+function sIcon(size, dark) {
+  const bg = dark ? "#121214" : "#f6f6f7", fg = dark ? "#f2f2f4" : "#121214", sq = dark ? "#30d158" : "#1c7c36";
+  return `<svg width="${size}" height="${size}" viewBox="0 0 1024 1024"><rect width="1024" height="1024" fill="${bg}"/><g fill="${fg}">${S}</g><rect x="680" y="663" width="114" height="114" fill="${sq}"/></svg>`;
+}
+function gapG(gap) {
+  const y = 547 + gap;
+  return { ink: `${D}<rect x="248" y="${y}" width="95" height="${777 - y}"/>`, leg: `<path d="M${430 - (gap - 40) * 42 / 190} ${y}H${525 - (gap - 40) * 42 / 190}L567 777H472Z"/>` };
+}
+function gapIcon(gap, size, dark, tight) {
+  const g = gapG(gap), c = COLORS[1];
+  const bg = dark ? "#121214" : "#f6f6f7", fg = dark ? "#f2f2f4" : "#121214", ac = dark ? c.dark : c.light;
+  const vb = tight ? "182 185 660 660" : "0 0 1024 1024";
+  return `<svg width="${size}" height="${size}" viewBox="${vb}"><rect x="-10" y="-10" width="1044" height="1044" fill="${bg}"/><g transform="translate(${SHIFT} 0)"><g fill="${fg}">${g.ink}</g><g fill="${ac}">${g.leg}</g></g></svg>`;
+}
+const cards = [`<div class="card"><h3>参考: せどりーAI「S.」</h3><p>見比べ用。</p><div class="sizes">${sIcon(120, false)}${sIcon(120, true)}${sIcon(32, false)}${sIcon(16, false)}</div></div>`];
+for (const gap of [40, 24, 20, 16]) {
+  cards.push(`<div class="card"><h3>すき間 ${gap}${gap === 40 ? "（今）" : ""}</h3><p>線の太さ 95 に対して ${Math.round(gap / 95 * 100)}%。</p>
+    <div class="sizes">${gapIcon(gap, 120, false)}${gapIcon(gap, 120, true)}${gapIcon(gap, 32, false, true)}${gapIcon(gap, 16, false, true)}</div>
+    <div class="tb"><div class="l">${gapIcon(gap, 16, false, true)} ツールバー</div><div class="d">${gapIcon(gap, 16, true, true)} ダーク</div></div>
+  </div>`);
+}
+document.getElementById("row").innerHTML = cards.join("");
+</script>
+</body>
+</html>

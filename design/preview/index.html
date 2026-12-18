@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>ResearchDeck 3.0.0 確認用</title>
+  <style>
+    body { margin: 0; padding: 24px; background: #d9d9de; font-family: "Hiragino Sans", sans-serif; color: #121214; }
+    h1 { font-size: 18px; margin: 0 0 4px; }
+    p { font-size: 12px; color: #5a5a60; margin: 0 0 16px; }
+    .row { display: flex; gap: 20px; flex-wrap: wrap; align-items: flex-start; margin-bottom: 28px; }
+    figure { margin: 0; }
+    figcaption { font-size: 12px; font-weight: 700; margin-bottom: 6px; }
+    iframe { display: block; border: 0; box-shadow: 0 0 0 1px rgba(0,0,0,.15); background: #fff; }
+  </style>
+</head>
+<body>
+  <h1>ResearchDeck 3.0.0 サイドパネル（確認用）</h1>
+  <p>拡張機能の API を見本のデータに差し替えて動かしています。入力欄・たためる帯・コピーは実際に操作できます。</p>
+  <div id="rows"></div>
+  <script>
+    const panels = [
+      ["rakuten", "light", 360, "楽天市場（赤字）ライト"],
+      ["rakuten", "dark", 360, "楽天市場（赤字）ダーク"],
+      ["gain", "light", 320, "黒字・要申請・注意あり（幅 320px）"],
+      ["gain", "dark", 320, "同 ダーク"],
+      ["yahoo", "light", 360, "Yahoo!ショッピング・食品"],
+      ["amazon", "light", 360, "Amazon の商品ページ"],
+      ["amazon", "dark", 360, "Amazon の商品ページ ダーク"],
+      ["nojan", "light", 360, "JAN が見つからない"],
+      ["reauth", "light", 360, "連携が切れている"],
+      ["loading", "light", 360, "取得中"],
+      ["empty", "light", 360, "商品ページではない"],
+      ["empty", "dark", 360, "商品ページではない ダーク"],
+    ];
+    document.getElementById("rows").innerHTML = `<div class="row">${panels.map(([s, t, w, label]) =>
+      `<figure><figcaption>${label}</figcaption><iframe src="panel.html?s=${s}&theme=${t}" width="${w}" height="720"></iframe></figure>`).join("")}</div>`;
+  </script>
+</body>
+</html>

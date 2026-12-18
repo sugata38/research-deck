@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>2.0.3 と 3.0.0 の計算結果の比較（確認用）</title>
+  <style>
+    body { font-family: "Hiragino Sans", sans-serif; font-size: 12px; padding: 16px; }
+    table { border-collapse: collapse; }
+    td, th { border: 1px solid #ccc; padding: 4px 8px; text-align: left; vertical-align: top; }
+    .ok { color: #1c7c36; font-weight: 700; }
+    .ng { color: #c62828; font-weight: 700; }
+    iframe { width: 360px; height: 200px; border: 1px solid #ccc; }
+  </style>
+</head>
+<body>
+  <h1>2.0.3 と 3.0.0 の計算結果の比較</h1>
+  <p id="summary">比べています…</p>
+  <table id="result"><tr><th>見本</th><th>操作</th><th>結果</th><th>2.0.3</th><th>3.0.0</th></tr></table>
+  <div id="frames"></div>
+  <script>
+    // 同じ見本・同じ操作を 2.0.3（impl=old）と 3.0.0 に行い、shopData と表示の粗利・利益率・実質仕入れ値を比べる
+    const SHOP_STEPS = [
+      ["読み込んだまま", () => {}],
+      ["ポイント倍率に 3.7 を入れる", (d) => setInput(d, "rd-input-point-rate", "3.7")],
+      ["ポイント倍率の + を 2 回", (d) => click(d, "rd-point-rate-plus", 2)],
+      ["追加ポイントの + を 3 回", (d) => click(d, "rd-extra-point-plus", 3)],
+      ["クーポンに 500 を入れる", (d) => setInput(d, "rd-input-coupon", "500")],
+      ["クーポン(%) の + を 2 回", (d) => click(d, "rd-coupon-percent-plus", 2)],
+      ["クーポンの − を 1 回", (d) => click(d, "rd-coupon-minus", 1)],
+      ["追加ポイントに 0 を入れる", (d) => setInput(d, "rd-input-extra-point", "0")],
+    ];
+    const AMAZON_STEPS = [
+      ["読み込んだまま", () => {}],
+      ["仕入れ値に 2500 を入れる", (d) => setInput(d, "rd-input-purchase-price", "2500")],
+      ["ポイント還元に 5 を入れる", (d) => setInput(d, "rd-input-point-rate", "5")],
+      ["クーポンの + を 2 回", (d) => click(d, "rd-coupon-plus", 2)],
+      ["仕入れ値の − を 3 回", (d) => click(d, "rd-purchase-price-minus", 3)],
+    ];
+    const CASES = [["rakuten", SHOP_STEPS], ["gain", SHOP_STEPS], ["yahoo", SHOP_STEPS], ["nojan", SHOP_STEPS], ["reauth", SHOP_STEPS], ["amazon", AMAZON_STEPS]];
+
+    function setInput(doc, id, value) {
+      const el = doc.getElementById(id);
+      if (!el) return;
+      el.value = value;
+      el.dispatchEvent(new Event("input"));
+    }
+    function click(doc, id, times) {
+      for (let i = 0; i < times; i++) doc.getElementById(id)?.click();
+    }
+    const num = (text) => {
+      if (text == null) return null;
+      const t = String(text).replace(/−/g, "-").replace(/[^0-9.\-]/g, "");
+      return t === "" || t === "-" ? null : Number(t);
+    };
+    const abs = (v) => (v === null ? null : Math.abs(v));
+    function snapshot(win) {
+      const doc = win.document;
+      const state = win.eval("tabStates.get(1)");
+      const s = state.shopData;
+      const pick = ["price", "points", "extraPoints", "coupon", "couponPercentRate", "pointRate", "extraPointRate", "taxExcludedPrice", "netCost"];
+      const shop = Object.fromEntries(pick.map((k) => [k, s[k]]));
+      const text = (id) => doc.getElementById(id)?.textContent ?? null;
+      return {
+        shop,
+        shown: {
+          profit: num(text("rd-amazon-profit")),
+          profitRate: num(text("rd-amazon-profit-rate")),
+          netCostShop: num(text("rd-rakuten-net-cost") ?? text("rd-amazon-purchase-net-cost")),
+          // 2.0.3 は引く額として「−¥7,227」「301pt」、3.0.0 は「¥7,227」「−301pt」と出すので、符号は比べない
+          netCostVerdict: abs(num(text("rd-amazon-net-cost"))),
+          points: abs(num(text("rd-rakuten-points") ?? text("rd-amazon-purchase-points"))),
+        },
+      };
+    }
+    function load(scenario, impl) {
+      return new Promise((resolve) => {
+        const f = document.createElement("iframe");
+        f.src = `panel.html?s=${scenario}&impl=${impl}`;
+        f.onload = () => setTimeout(() => resolve(f.contentWindow), 600);
+        document.getElementById("frames").appendChild(f);
+      });
+    }
+    (async () => {
+      let ok = 0, ng = 0;
+      const table = document.getElementById("result");
+      for (const [scenario, steps] of CASES) {
+        const [oldWin, newWin] = await Promise.all([load(scenario, "old"), load(scenario, "new")]);
+        for (const [label, act] of steps) {
+          act(oldWin.document);
+          act(newWin.document);
+          const a = snapshot(oldWin), b = snapshot(newWin);
+          // 3.0.0 は Amazon のデータを取れなかったとき、結論の帯に実質仕入れ値を出さない（仕入れ条件の欄には出す）
+          if (b.shown.netCostVerdict === null) { delete a.shown.netCostVerdict; delete b.shown.netCostVerdict; }
+          const same = JSON.stringify(a) === JSON.stringify(b);
+          same ? ok++ : ng++;
+          table.insertAdjacentHTML("beforeend", `<tr><td>${scenario}</td><td>${label}</td><td class="${same ? "ok" : "ng"}">${same ? "同じ" : "違う"}</td><td><code>${JSON.stringify(a)}</code></td><td><code>${JSON.stringify(b)}</code></td></tr>`);
+        }
+      }
+      document.getElementById("summary").innerHTML = `同じ: <span class="ok">${ok}</span> / 違う: <span class="${ng ? "ng" : "ok"}">${ng}</span>`;
+      window.__compareDone = { ok, ng };
+    })();
+  </script>
+</body>
+</html>

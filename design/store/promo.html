@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>宣伝タイル</title>
+<style>
+  /* promo.html?size=marquee（1400x560）または size=small（440x280） */
+  html, body { margin: 0; }
+  body { position: relative; overflow: hidden; background: #ffffff; color: #121214; font-family: "Hiragino Sans", "Hiragino Kaku Gothic ProN", sans-serif; display: flex; align-items: center; }
+  .icon { flex-shrink: 0; border: 1px solid rgba(0, 0, 0, 0.08); display: block; }
+  h1 { margin: 0; font-weight: 700; letter-spacing: 0.005em; line-height: 1.1; }
+  p { margin: 0; color: #5a5a60; line-height: 1.65; }
+  .bar { position: absolute; left: 0; right: 0; bottom: 0; background: #2563eb; }
+  body.marquee { width: 1400px; height: 560px; padding-left: 116px; box-sizing: border-box; gap: 76px; }
+  .marquee .icon { width: 192px; height: 192px; }
+  .marquee h1 { font-size: 84px; margin-bottom: 30px; }
+  .marquee p { font-size: 34px; }
+  .marquee .bar { height: 22px; }
+  body.small { width: 440px; height: 280px; padding-left: 36px; box-sizing: border-box; gap: 24px; }
+  .small .icon { width: 96px; height: 96px; }
+  .small h1 { font-size: 31px; margin-bottom: 12px; }
+  .small p { font-size: 14px; }
+  .small .bar { height: 10px; }
+</style>
+</head>
+<body>
+  <img class="icon" src="../icon1024.png" alt="">
+  <div>
+    <h1>ResearchDeck</h1>
+    <p>実質の仕入れ値と<br>Amazonの利益を、その場で</p>
+  </div>
+  <div class="bar"></div>
+  <script>document.body.className = new URLSearchParams(location.search).get("size") === "small" ? "small" : "marquee";</script>
+</body>
+</html>

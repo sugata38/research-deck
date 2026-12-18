@@ -1,0 +1,135 @@
+// 確認用: 拡張機能の API（chrome.*）を差し替えて、見本のデータでサイドパネルを動かす。
+// 拡張機能には入れない（research-deck/ の外に置く）。
+// 使い方: panel.html?s=<見本の名前>&theme=light|dark&impl=new|old
+
+const RAKUTEN_SITE = { siteName: "楽天市場", pointsName: "獲得ポイント", extraPointName: "追加ポイント", extraPointRateDefault: 0, dotClass: "rd-dot-rakuten" };
+const YAHOO_SITE = { siteName: "Yahoo!ショッピング", pointsName: "PayPayポイント等", extraPointName: "追加ポイント", extraPointRateDefault: 0, dotClass: "rd-dot-yahoo" };
+const AMAZON_SITE = { siteName: "Amazon.co.jp", pointsName: "還元ポイント", extraPointName: "その他還元", extraPointRateDefault: 0, dotClass: "rd-dot-market" };
+
+const NETGEAR_AMAZON = {
+  asin: "B08QRJVQ6N", title: "ネットギア NETGEAR ギガビット8ポート アンマネージスイッチ GS308EP PoE+ 対応 62W",
+  categoryName: "パソコン・周辺機器", janCode: "0606449153064",
+  amazonPrice: 7290, priceSource: "カート価格", priceMode: "cart", priceFallbackNote: null, cartPrice: 7290,
+  amazonDirectPrice: null, fbaLowestPrice: 7290, fbmLowestPrice: 7480, payout: 6149, sameJanItems: [],
+  referralFee: 673, referralFeeRate: 0.084, fbaFulfillmentFee: 430, monthlyStorageFee: 38,
+  monthlyStorageFeeDetails: { isStandardSize: true, isApparel: false, isQ4: true, longestSide: 26, medianSide: 16, shortestSide: 5, weight: 0.8, volume: 2080, baseRate: 18.31 },
+  totalFees: 1141, pricingError: null, feesError: null,
+  canSell: true, requiresApproval: false, restrictionReasons: [], approvalLink: null,
+  numberOfNewOffers: 49, salesRank: 3057, estimatedMonthlySales: 98, salesEstimateConfidence: "中", hasVariations: true,
+};
+
+const SCENARIOS = {
+  // 2.0.2 のストアのスクリーンショットと同じ値（赤字）
+  rakuten: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】NETGEAR GS308EP ギガビット8ポート PoE+",
+    shopData: { janCode: "0606449153064", price: 13800, points: 138, rawPoints: 138, coupon: 0, pointRate: 2.3, extraPointRate: 50, netCost: 13662 },
+    amazon: NETGEAR_AMAZON,
+  },
+  // 黒字・要申請・制限の理由・概算の手数料・価格の出し方の代わり・同じ JAN の別 ASIN
+  gain: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】サンプル ワイヤレスマウス 静音",
+    shopData: { janCode: "4900000000030", price: 1980, points: 19, rawPoints: 19, coupon: 200, pointRate: 5, extraPointRate: 10, netCost: 1761 },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー", categoryName: "パソコン・周辺機器", janCode: "4900000000030",
+      amazonPrice: 3280, priceSource: "FBA最安値", priceMode: "direct_fba", priceFallbackNote: "直販の出品が無いため、FBA の最安値を使いました。",
+      amazonDirectPrice: null, fbaLowestPrice: 3280, fbmLowestPrice: 3400, payout: 2518,
+      referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, monthlyStorageFeeDetails: null, totalFees: 762,
+      feesError: "手数料を取得できなかったため、販売手数料は概算（10%）です。",
+      canSell: false, requiresApproval: true, approvalLink: "https://sellercentral.amazon.co.jp/hz/approvalrequest?asin=B0DM249793",
+      restrictionReasons: ["このブランドの出品には申請が必要です。"],
+      numberOfNewOffers: 7, salesRank: 28787, estimatedMonthlySales: 86, salesEstimateConfidence: "高", hasVariations: false,
+      sameJanItems: [{ asin: "B0DM249794", title: "見本 ワイヤレスマウス 2個セット" }, { asin: "B0DM249795", title: "見本 ワイヤレスマウス 3個セット" }],
+    },
+  },
+  // Yahoo!ショッピング・食品（8%）・%クーポンなし・ポイント倍率の欄なし
+  yahoo: {
+    site: YAHOO_SITE, pageTitle: "Yahoo!ショッピング 見本 緑茶 500ml×24本",
+    shopData: { janCode: "4901085089286", price: 2980, points: 135, rawPoints: 135, coupon: 300, pointRate: 1, extraPointRate: 5, netCost: 2545 },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B00ABCDEFG", title: "見本 緑茶 500ml×24本", categoryName: "食品・飲料・お酒", janCode: "4901085089286",
+      amazonPrice: 3580, priceSource: "カート価格", amazonDirectPrice: 3580, fbaLowestPrice: 3620, fbmLowestPrice: null, payout: 2701,
+      referralFee: 315, fbaFulfillmentFee: 514, monthlyStorageFee: 50, totalFees: 879, monthlyStorageFeeDetails: null,
+      numberOfNewOffers: 12, salesRank: 812, estimatedMonthlySales: 640, salesEstimateConfidence: "中", hasVariations: false,
+    },
+  },
+  // Amazon の商品ページ（仕入れ想定を入れる）
+  amazon: {
+    site: AMAZON_SITE, pageTitle: "Amazon.co.jp: 見本 ワイヤレスマウス",
+    shopData: { asin: "B0DM249793", janCode: null, price: 1980, points: 0, rawPoints: 0, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 1980 },
+    amazon: { ...NETGEAR_AMAZON, asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー", janCode: "4900000000030", amazonPrice: 3280, payout: 2518, referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, totalFees: 762, hasVariations: false },
+  },
+  // JAN が見つからない
+  nojan: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】見本 オリジナル福袋 2027",
+    shopData: { janCode: null, price: 5500, points: 55, rawPoints: 55, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 5445 },
+    amazon: null,
+  },
+  // 連携が切れている
+  reauth: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】NETGEAR GS308EP",
+    shopData: { janCode: "0606449153064", price: 13800, points: 138, rawPoints: 138, coupon: 0, pointRate: 2.3, extraPointRate: 50, netCost: 13662 },
+    amazonFail: { success: false, error: "SP-API_REAUTH_REQUIRED" },
+  },
+  // 取得中のまま（読み込みの見た目を確かめる）
+  loading: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】NETGEAR GS308EP",
+    shopData: { janCode: "0606449153064", price: 13800, points: 138, rawPoints: 138, coupon: 0, pointRate: 2.3, extraPointRate: 50, netCost: 13662 },
+    amazonNever: true,
+  },
+  // 商品ページではない
+  empty: null,
+};
+
+(function installStub() {
+  const params = new URLSearchParams(location.search);
+  const name = params.get("s") || "rakuten";
+  const scenario = SCENARIOS[name];
+  const theme = params.get("theme") || "auto";
+  const store = { rd_theme: theme, rd_fold: params.get("fold") === "all" ? { fees: true, details: true } : undefined };
+  const listeners = [];
+  const noopEvent = { addListener() {} };
+  const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
+
+  window.chrome = {
+    runtime: {
+      id: "preview",
+      async sendMessage(message) {
+        if (message.type === "GET_CONNECTION_STATUS") {
+          // 設定画面の見本。出品者ID は架空の値
+          return params.get("conn") === "0" ? { connected: false } : { connected: true, sellerId: "A1EXAMPLE00000", connectedAt: "2026-12-17T09:00:00+09:00", inviteCode: "ABCDE-12345" };
+        }
+        if (message.type === "TEST_SP_API_CONNECTION") return { success: true, message: "Amazon に接続できました。" };
+        if (message.type !== "FETCH_AMAZON_DATA" || !scenario) return null;
+        if (scenario.amazonNever) return new Promise(() => {});
+        await new Promise((r) => setTimeout(r, 150));
+        if (scenario.amazonFail) return clone(scenario.amazonFail);
+        return scenario.amazon ? { success: true, data: clone(scenario.amazon) } : { success: false, error: "PRODUCT_NOT_FOUND" };
+      },
+      openOptionsPage() { window.open("../../research-deck/options.html?preview=1"); },
+      onMessage: noopEvent,
+      getManifest() { return { version: "3.0.0" }; },
+    },
+    storage: {
+      local: {
+        async get(key) { return { [key]: store[key] }; },
+        async set(obj) {
+          Object.assign(store, obj);
+          for (const [k, v] of Object.entries(obj)) listeners.forEach((fn) => fn({ [k]: { newValue: v } }, "local"));
+        },
+      },
+      onChanged: { addListener(fn) { listeners.push(fn); } },
+    },
+    windows: { async getCurrent() { return { id: 1 }; } },
+    tabs: {
+      async query() { return [{ id: 1, windowId: 1 }]; },
+      async sendMessage() {
+        if (!scenario) return { isDetail: false };
+        return { isDetail: true, site: clone(scenario.site), shopData: clone(scenario.shopData), pageTitle: scenario.pageTitle };
+      },
+      onActivated: noopEvent,
+      onUpdated: noopEvent,
+      onRemoved: noopEvent,
+    },
+  };
+  window.__previewScenario = name;
+})();

@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ResearchDeck パネル（確認用）</title>
+  <script src="stub.js"></script>
+  <script>
+    // impl=old なら 2.0.3 のパネル、それ以外は新しいパネルを読み込む（document.write は確認用だけ）
+    const impl = new URLSearchParams(location.search).get("impl") === "old" ? "old" : "new";
+    const base = "../../research-deck/";
+    if (impl === "old") {
+      document.write(`<link rel="stylesheet" href="old/sidepanel.css">`);
+    } else {
+      document.write(`<link rel="stylesheet" href="${base}theme.css"><link rel="stylesheet" href="${base}sidepanel.css"><script src="${base}theme.js"><\/script>`);
+    }
+  </script>
+</head>
+<body>
+  <div id="rd-dashboard"></div>
+  <script src="../../research-deck/providers/base_provider.js"></script>
+  <script>
+    document.write(`<script src="${impl === "old" ? "old/sidepanel.js" : "../../research-deck/sidepanel.js"}"><\/script>`);
+  </script>
+</body>
+</html>

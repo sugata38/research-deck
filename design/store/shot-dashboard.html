@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<title>ストア画像 1: サイドパネル</title>
+<link rel="stylesheet" href="shots.css">
+<style>
+  /* 商品ページ（前の版のスクリーンショットから切り出した楽天の画面）と、Chrome のサイドパネル */
+  /* 前の版の画像と同じ割合（商品ページ 417px・パネル 216px）。パネルは Chrome の最小幅（中身 360px）で描いて縮める */
+  .frame { left: 611px; top: 36px; width: 633px; height: 728px; display: flex; }
+  .page { width: 417px; height: 728px; overflow: hidden; flex-shrink: 0; border-right: 1px solid rgba(0, 0, 0, 0.12); }
+  .page img { display: block; }
+  .side { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+  .side-head { height: 24px; flex-shrink: 0; display: flex; align-items: center; gap: 6px; padding: 0 8px; font-size: 10px; color: #3c4043; background: #fff; border-bottom: 1px solid rgba(0, 0, 0, 0.08); }
+  .side-head img { width: 12px; height: 12px; }
+  .side-body { flex: 1; position: relative; overflow: hidden; }
+  /* パネルは 360px 幅で描いて 0.6 倍に縮める（216px） */
+  .side-body iframe { position: absolute; left: 0; top: 0; width: 360px; height: 1174px; border: 0; transform: scale(0.6); transform-origin: 0 0; }
+</style>
+</head>
+<body>
+  <div class="copy">
+    <div class="bar"></div>
+    <h1>実質の仕入れ値と<br>Amazonの利益を、<br>その場で</h1>
+    <ul>
+      <li>ポイント・クーポンを差し引いた仕入れ値</li>
+      <li>手数料・粗利益・利益率</li>
+      <li>出品できるかどうか・販売数の目安</li>
+      <li>ブラウザの横のパネルにまとめて表示</li>
+    </ul>
+  </div>
+  <div class="frame">
+    <div class="page"><img src="rakuten_page.png" width="417" height="728" alt=""></div>
+    <div class="side">
+      <div class="side-head"><img src="../../research-deck/icons/icon16.png" alt="">ResearchDeck</div>
+      <div class="side-body"><iframe src="../preview/panel.html?s=rakuten&theme=light"></iframe></div>
+    </div>
+  </div>
+</body>
+</html>
