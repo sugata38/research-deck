@@ -1,7 +1,7 @@
 /* ============================================================
    ResearchDeck - サイドパネル（sidepanel.html）の見た目
    色・文字・バッジの決まりは theme.css。ここは画面の組み立てだけ。
-   上から: 見出し → 商品（JAN・ASIN の行の右に検索ボタン） → 結論の帯 → 仕入れ条件 → 手数料 → 詳しいこと
+   上から: 商品（商品名の右に読み直す・設定、JAN・ASIN の行の右に検索ボタン） → 結論の帯 → 仕入れ条件 → 手数料 → 詳しいこと
    表示はすべて上に詰める（下に固定するものは置かない）
    幅 320px まで縮めても崩れないようにする（商品ページを広く見られるように）
    ============================================================ */
@@ -21,39 +21,12 @@
 .rd-scroll::-webkit-scrollbar { width: 6px; }
 .rd-scroll::-webkit-scrollbar-thumb { background: var(--rd-stroke); }
 
-/* --- 見出し（1段 40px と黒の下線。左にロゴ、右に読み直す・設定） --- */
-.rd-head {
+/* --- 読み直す・設定のボタン（商品名の右上。ロゴと名前は Chrome のパネルの見出しに出るので、ここには置かない） --- */
+.rd-tools {
   display: flex;
-  align-items: center;
-  height: 42px; /* ボタン 40px ＋ 下線 2px */
   flex-shrink: 0;
-  background: var(--rd-surface);
-  border-bottom: 2px solid var(--rd-text);
+  border: 1px solid var(--rd-stroke);
   user-select: none;
-}
-
-.rd-brand {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex: 1;
-  min-width: 0;
-  padding-left: 12px;
-  font-size: 14px;
-  font-weight: 700;
-  white-space: nowrap;
-}
-
-.rd-brand svg { flex-shrink: 0; }
-
-.rd-site {
-  padding: 0 10px;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--rd-sub);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .rd-sq-btn {
@@ -61,8 +34,8 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  width: 32px;
+  height: 32px;
   flex-shrink: 0;
   color: var(--rd-text);
   background: var(--rd-surface);
@@ -70,21 +43,33 @@
   cursor: pointer;
 }
 
+.rd-sq-btn:first-child { border-left: 0; }
+
 .rd-sq-btn:hover { background: var(--rd-field); color: var(--rd-link); }
 .rd-sq-btn:focus-visible { outline: 2px solid var(--rd-link); outline-offset: -2px; }
 .rd-sq-btn:disabled,
 .rd-sq-btn.rd-disabled { opacity: 0.35; cursor: default; pointer-events: none; }
-.rd-sq-btn svg { width: 18px; height: 18px; }
+.rd-sq-btn svg { width: 17px; height: 17px; }
 .rd-sq-btn.rd-spinning svg { animation: rd-spin 0.8s linear infinite; }
 
 /* --- 商品（名前・JAN・ASIN） --- */
 .rd-product {
-  padding: 10px 12px;
+  padding: 8px 12px 10px;
   background: var(--rd-surface);
   border-bottom: 1px solid var(--rd-stroke);
 }
 
+/* 商品名と、右上の読み直す・設定 */
+.rd-product-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+
 .rd-title {
+  flex: 1;
+  min-width: 0;
+  padding-top: 6px; /* 右のボタン（32px）と1行目の高さをそろえる */
   font-size: 13px;
   font-weight: 600;
   line-height: 1.45;
@@ -152,12 +137,11 @@
 }
 
 .rd-verdict-label { font-size: 12px; font-weight: 700; color: var(--rd-sub); }
-.rd-gain .rd-verdict-label,
 .rd-gain .rd-hero { color: var(--rd-good); }
-.rd-loss .rd-verdict-label,
 .rd-loss .rd-hero { color: var(--rd-danger); }
 
-.rd-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0; }
+/* 粗利・利益率と、右に出品の可否のバッジ。幅が足りないときはバッジが次の行の右に回る */
+.rd-badges { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0; margin-left: auto; align-self: center; }
 
 .rd-hero-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 14px; }
 .rd-hero { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.25; }
@@ -374,15 +358,19 @@
 
 /* --- 商品ページを開いていないとき --- */
 .rd-empty {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 14px;
-  padding: 28px 16px;
+  padding: 8px 12px 28px 16px;
   font-size: 13px;
   line-height: 1.8;
   color: var(--rd-sub);
 }
+
+/* 右上の設定ボタン。案内の文はボタンの左から回り込ませて、上に詰める（ロゴは Chrome のパネルの見出しに出るので置かない） */
+.rd-empty .rd-tools {
+  float: right;
+  margin: 0 0 4px 12px;
+}
+
+.rd-empty > div:last-child { padding-top: 4px; }
 
 /* --- 取得中の印 --- */
 .rd-spinner {

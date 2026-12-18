@@ -10,14 +10,6 @@ const REFRESH_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentCo
 const GEAR_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/></svg>`;
 const EXTERNAL_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>`;
 
-/**
- * ResearchDeck のロゴ「R.」（icons/ の PNG と同じ形。design/make_icons.py を参照）
- */
-function LOGO_SVG(size) {
-  // アイコン（icons/*.png）と同じ形。上の D と下の棒は文字の色、右の脚は青（せどりーAI の緑の点の代わり）
-  return `<svg width="${size}" height="${size}" viewBox="182 185 660 660" aria-hidden="true"><rect x="182" y="185" width="660" height="660" fill="var(--rd-band)"/><g transform="translate(104 0)"><path fill="var(--rd-text)" fill-rule="evenodd" d="M248 253H420A147 147 0 0 1 420 547H248ZM343 348H420A52 52 0 0 1 420 452H343Z"/><rect fill="var(--rd-text)" x="248" y="571" width="95" height="206"/><path fill="var(--rd-brand)" d="M426.5 571H521.5L567 777H472Z"/></g></svg>`;
-}
-
 // JAN のチェックデジットの確かめ方は、ページ側と同じもの（BaseProvider）を使う
 const janChecker = new BaseProvider(document);
 
@@ -291,16 +283,15 @@ function getListingStatusBadge(amazonData) {
 }
 
 /**
- * 見出し（ロゴ・サイト名・読み直す・設定）
+ * 読み直す・設定のボタン（右上に置く）
+ * ロゴと「ResearchDeck」の名前は Chrome のサイドパネルの枠の見出しに出るので、パネルの中には出さない（同じものが2段並ぶため）
  */
-function headerHtml(showRefresh, siteName) {
+function toolsHtml(showRefresh) {
   return `
-    <header class="rd-head">
-      <div class="rd-brand">${LOGO_SVG(20)}<span>ResearchDeck</span></div>
-      ${siteName ? `<span class="rd-site">${escapeHtml(siteName)}</span>` : ""}
+    <div class="rd-tools">
       ${showRefresh ? `<button class="rd-sq-btn" id="rd-refresh-btn" type="button" title="ページを読み直す（JAN が出ないときなど）" aria-label="ページを読み直す">${REFRESH_ICON_SVG}</button>` : ""}
       <button class="rd-sq-btn" id="rd-settings-btn" type="button" title="設定を開く" aria-label="設定を開く">${GEAR_ICON_SVG}</button>
-    </header>`;
+    </div>`;
 }
 
 function setupSettingsButton() {
@@ -318,9 +309,8 @@ function setupSettingsButton() {
 function renderEmpty(message) {
   const dashboard = document.getElementById("rd-dashboard");
   dashboard.innerHTML = `
-    ${headerHtml(false, "")}
     <main class="rd-scroll">
-      <div class="rd-empty">${LOGO_SVG(40)}<div>${message}</div></div>
+      <div class="rd-empty">${toolsHtml(false)}<div>${message}</div></div>
     </main>`;
   setupSettingsButton();
 }
@@ -381,7 +371,10 @@ function productHtml(shopData, amazonData) {
   const { shopLinks, amazonLinks } = searchLinks(shopData, amazonData);
   return `
     <section class="rd-product">
-      ${title ? `<div class="rd-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>` : ""}
+      <div class="rd-product-top">
+        <div class="rd-title" title="${escapeHtml(title)}">${escapeHtml(title)}</div>
+        ${toolsHtml(true)}
+      </div>
       <div class="rd-codes">
         <div class="rd-code-row">
           <span class="rd-code">JAN
@@ -404,7 +397,8 @@ function productHtml(shopData, amazonData) {
 }
 
 /**
- * 結論の帯の地の色と見出し。粗利がプラスなら黒字（緑）、マイナスなら赤字（赤）
+ * 結論の帯の地の色と、粗利の説明に添える言葉。粗利がプラスなら黒字（緑）、マイナスなら赤字（赤）
+ * 帯には「黒字」「赤字」の文字を出さない（マイナスの記号と色で分かる）
  */
 function verdictTone(profit) {
   if (profit === null || profit === undefined) return { cls: "", label: "利益を出せません" };
@@ -460,13 +454,10 @@ function verdictHtml(shopData, amazonData) {
 
   return `
     <section class="rd-verdict ${tone.cls}" id="rd-verdict">
-      <div class="rd-verdict-top">
-        <span class="rd-verdict-label" id="rd-verdict-label">${tone.label}</span>
-        <div class="rd-badges">${getListingStatusBadge(amazonData)}${variationBadge}</div>
-      </div>
       <div class="rd-hero-row">
-        <span class="rd-hero" id="rd-amazon-profit" title="粗利益">${profitData.profit !== null ? formatYen(profitData.profit) : "---"}</span>
+        <span class="rd-hero" id="rd-amazon-profit" title="粗利益（${tone.label}）">${profitData.profit !== null ? formatYen(profitData.profit) : "---"}</span>
         <span class="rd-hero-sub ${profitRateClass(profitData.profitRate)}" id="rd-amazon-profit-rate" title="利益率">${formatPercent(profitData.profitRate)}</span>
+        <div class="rd-badges">${getListingStatusBadge(amazonData)}${variationBadge}</div>
       </div>
       <div class="rd-grid3">
         <div class="rd-kv"><div class="rd-k">Amazon価格</div><div class="rd-v">${priceHtml}</div>${amazonData.priceSource || amazonData.amazonPoints > 0 ? `<div class="rd-src">${escapeHtml([amazonData.priceSource, amazonData.amazonPoints > 0 ? `${formatNumber(amazonData.amazonPoints)}pt` : ""].filter(Boolean).join("・"))}</div>` : ""}</div>
@@ -504,8 +495,8 @@ function paintProfit(amazonData, netCost) {
   const tone = verdictTone(profitData.profit);
   const verdictEl = document.getElementById("rd-verdict");
   if (verdictEl) verdictEl.className = `rd-verdict ${tone.cls}`;
-  const labelEl = document.getElementById("rd-verdict-label");
-  if (labelEl) labelEl.textContent = tone.label;
+  // 「黒字」「赤字」の文字は出さない（金額のマイナスと色で分かるため）。マウスを乗せたときの説明にだけ入れる
+  if (profitEl) profitEl.title = `粗利益（${tone.label}）`;
 }
 
 /**
@@ -726,7 +717,6 @@ function renderDashboard(shopData, amazonData) {
   const scrollTop = oldScroll ? oldScroll.scrollTop : 0;
 
   dashboard.innerHTML = `
-    ${headerHtml(true, provider.siteName)}
     <main class="rd-scroll">
       ${productHtml(shopData, amazonData)}
       ${verdictHtml(shopData, amazonData)}
