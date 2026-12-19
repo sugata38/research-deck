@@ -84,6 +84,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  // Amazon価格を手で変えたときに、その価格とポイントで手数料を見積もり直す（サイドパネルから）
+  if (message.type === "ESTIMATE_FEES") {
+    handleEstimateFees(message.asin, message.price, message.points)
+      .then((result) => sendResponse(result))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
   // 連携の状態（設定画面の表示用）
   if (message.type === "GET_CONNECTION_STATUS") {
     chrome.storage.local
@@ -256,16 +264,8 @@ async function handleFetchAmazonData(janCode, asin = null) {
     }
   }
 
-  // --- 手数料の計算（消費税 10% を足して、税込みにする） ---
-  // SP-API の FinalFee は、販売手数料も FBA配送手数料も税抜きの額で、TaxAmount は 0 で返ってくる。
-  // 2026-12 に確かめた: FinalFee は料金シミュレーターと同じ額（3,851 円で販売手数料 401 円・FBA 675 円）。
-  // ペイメントの取引明細の手数料は税込み（大口の月額登録料が 4,900 円 + 税 = 5,390 円）で、
-  // 販売手数料はシミュレーターの割合の 1.1 倍になっている。そこで両方に 1.1 を掛ける。
-  // 以前は FBA配送手数料を税込みとみなしてそのまま使っていたため、1 割少なく出ていた。
-  // 応答の TaxAmount から税込みの額が分かったときは、そちらを使う（getFeesEstimate の feeWithTax）。
-  const TAX_RATE = 1.10;
-  const referralFeeTaxed = Math.round(feesData.referralFeeTaxIncluded ?? (feesData.referralFee * TAX_RATE));
-  const fbaFulfillmentFee = Math.round(feesData.fbaFulfillmentFeeTaxIncluded ?? (feesData.fbaFulfillmentFee * TAX_RATE)); // FBA配送手数料（税込）
+  // --- 手数料の計算（消費税 10% を足して、税込みにする。taxedFees を参照） ---
+  const { referralFee: referralFeeTaxed, fbaFulfillmentFee } = taxedFees(feesData); // FBA配送手数料も税込
   const monthlyStorageFeeVal = monthlyStorageFee; // 月間保管手数料（すでに税込）
 
   // 各手数料を合計したFBA手数料合計
@@ -347,6 +347,47 @@ async function handleFetchAmazonData(janCode, asin = null) {
   };
 }
 
+
+/**
+ * getFeesEstimate の結果から、販売手数料と FBA配送手数料の税込みの額を出す
+ * SP-API の FinalFee は、販売手数料も FBA配送手数料も税抜きの額で、TaxAmount は 0 で返ってくる。
+ * 2026-12 に確かめた: FinalFee は料金シミュレーターと同じ額（3,851 円で販売手数料 401 円・FBA 675 円）。
+ * ペイメントの取引明細の手数料は税込み（大口の月額登録料が 4,900 円 + 税 = 5,390 円）で、
+ * 販売手数料はシミュレーターの割合の 1.1 倍になっている。そこで両方に 1.1 を掛ける。
+ * 以前は FBA配送手数料を税込みとみなしてそのまま使っていたため、1 割少なく出ていた。
+ * 応答の TaxAmount から税込みの額が分かったときは、そちらを使う（getFeesEstimate の feeWithTax）。
+ */
+function taxedFees(feesData) {
+  const TAX_RATE = 1.10;
+  return {
+    referralFee: Math.round(feesData.referralFeeTaxIncluded ?? (feesData.referralFee * TAX_RATE)),
+    fbaFulfillmentFee: Math.round(feesData.fbaFulfillmentFeeTaxIncluded ?? (feesData.fbaFulfillmentFee * TAX_RATE)),
+  };
+}
+
+/**
+ * Amazon価格を手で変えたときの手数料の見積もり（サイドパネルの ESTIMATE_FEES）
+ * 取得したときと同じく、ポイントも渡して Amazon に聞く（販売手数料は価格からポイントを引いた額をもとに出る）。
+ * 返す額は税込み。月間保管手数料は価格で変わらないので、サイドパネルが取得したときの額を使う。
+ */
+async function handleEstimateFees(asin, price, points) {
+  if (typeof asin !== "string" || !/^[A-Z0-9]{10}$/i.test(asin)
+      || !Number.isInteger(price) || price <= 0 || price > 10000000
+      || !Number.isInteger(points) || points < 0 || points > price) {
+    return { success: false, error: "INVALID_INPUT" };
+  }
+  const credentials = await getCredentials();
+  if (!credentials) return { success: false, error: "SP-API_NOT_CONFIGURED" };
+  const accessToken = await fetchAccessToken(credentials);
+  const feesData = await getFeesEstimate(asin, price, accessToken, points);
+  const taxed = taxedFees(feesData);
+  return {
+    success: true,
+    referralFee: taxed.referralFee,
+    fbaFulfillmentFee: taxed.fbaFulfillmentFee,
+    referralFeeRate: feesData.referralFee / price,
+  };
+}
 
 /**
  * 商品寸法（dimensions）とカテゴリ名から、FBAの月間保管手数料を計算する

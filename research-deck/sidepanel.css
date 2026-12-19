@@ -167,6 +167,47 @@
 .rd-src { font-size: 10px; color: var(--rd-sub); line-height: 1.3; }
 .rd-v-error { font-size: 12px; font-weight: 700; color: var(--rd-danger); }
 
+/* Amazon価格（押すと、価格とポイントを手で変える欄が開く） */
+.rd-price-btn {
+  all: unset;
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  cursor: pointer;
+  border-bottom: 1px dashed var(--rd-sub);
+}
+.rd-price-btn svg { width: 11px; height: 11px; flex-shrink: 0; color: var(--rd-sub); }
+.rd-price-btn:hover,
+.rd-price-btn:hover svg { color: var(--rd-link); border-bottom-color: var(--rd-link); }
+.rd-price-btn:focus-visible { outline: 2px solid var(--rd-link); outline-offset: 1px; }
+.rd-price-btn[aria-expanded="true"] { border-bottom-style: solid; border-bottom-color: var(--rd-link); }
+
+/* 手数料を Amazon に聞き直しているあいだ、数字を薄くする */
+.rd-verdict.rd-pending .rd-hero-row,
+.rd-verdict.rd-pending .rd-grid3 { opacity: 0.55; transition: opacity 0.15s; }
+
+.rd-price-foot {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 6px;
+}
+.rd-price-status { font-size: 11px; line-height: 1.5; color: var(--rd-sub); }
+.rd-text-btn {
+  all: unset;
+  flex-shrink: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rd-link);
+  cursor: pointer;
+}
+.rd-text-btn:hover { text-decoration: underline; }
+.rd-text-btn:focus-visible { outline: 2px solid var(--rd-link); outline-offset: 1px; }
+
+/* 注意の入れ物（中の .rd-alert の並びは今までと同じ） */
+.rd-alerts { display: contents; }
+
 .rd-reasons { margin-top: 8px; font-size: 11px; line-height: 1.6; color: var(--rd-sub); }
 
 .rd-verdict-error { background: var(--rd-caution-tint); border-left: 4px solid var(--rd-badge-caution); }
