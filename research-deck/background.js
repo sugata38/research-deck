@@ -350,18 +350,19 @@ async function handleFetchAmazonData(janCode, asin = null) {
 
 /**
  * getFeesEstimate の結果から、販売手数料と FBA配送手数料の税込みの額を出す
- * SP-API の FinalFee は、販売手数料も FBA配送手数料も税抜きの額で、TaxAmount は 0 で返ってくる。
- * 2026-12 に確かめた: FinalFee は料金シミュレーターと同じ額（3,851 円で販売手数料 401 円・FBA 675 円）。
- * ペイメントの取引明細の手数料は税込み（大口の月額登録料が 4,900 円 + 税 = 5,390 円）で、
- * 販売手数料はシミュレーターの割合の 1.1 倍になっている。そこで両方に 1.1 を掛ける。
- * 以前は FBA配送手数料を税込みとみなしてそのまま使っていたため、1 割少なく出ていた。
+ * SP-API の応答は TaxAmount が 0 で返ってくるので、FinalFee が税込みかどうかは手数料ごとに違う。
+ * - 販売手数料: FinalFee は税抜き（価格 × 料率）。取引明細では「基準額 + 税」に分かれる
+ *   （LEGO の注文で 1,627 + 163）。そこで 1.1 を掛けて税込みにする。
+ * - FBA配送手数料: FinalFee はすでに税込み。取引明細の出荷作業手数料「614 + 税 61 = 675」の合計が、
+ *   同じ大きさの商品の FinalFee（675）と同じだった。そのまま使う。
+ *   2.0.3〜3.0.1 はここにも 1.1 を掛けていて、1 割多く出ていた（B-LAB の報告で見つかった、2026-12-19）。
  * 応答の TaxAmount から税込みの額が分かったときは、そちらを使う（getFeesEstimate の feeWithTax）。
  */
 function taxedFees(feesData) {
   const TAX_RATE = 1.10;
   return {
     referralFee: Math.round(feesData.referralFeeTaxIncluded ?? (feesData.referralFee * TAX_RATE)),
-    fbaFulfillmentFee: Math.round(feesData.fbaFulfillmentFeeTaxIncluded ?? (feesData.fbaFulfillmentFee * TAX_RATE)),
+    fbaFulfillmentFee: Math.round(feesData.fbaFulfillmentFeeTaxIncluded ?? feesData.fbaFulfillmentFee),
   };
 }
 
