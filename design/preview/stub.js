@@ -58,6 +58,16 @@ const SCENARIOS = {
     shopData: { asin: "B0DM249793", janCode: null, price: 1980, points: 0, rawPoints: 0, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 1980 },
     amazon: { ...NETGEAR_AMAZON, asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー", janCode: "4900000000030", amazonPrice: 3280, payout: 2518, referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, totalFees: 762, hasVariations: false },
   },
+  // Amazon価格を取れなかった（手で価格を入れると利益が出る）
+  noprice: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】NETGEAR GS308EP",
+    shopData: { janCode: "0606449153064", price: 13800, points: 138, rawPoints: 138, coupon: 0, pointRate: 2.3, extraPointRate: 50, netCost: 13662 },
+    amazon: {
+      ...NETGEAR_AMAZON, amazonPrice: null, priceSource: null, cartPrice: null, fbaLowestPrice: null, fbmLowestPrice: null, payout: null,
+      referralFee: 0, referralFeeRate: 0.15, fbaFulfillmentFee: 0, totalFees: 38,
+      pricingError: "APIからの応答に有効な現在価格（カート価格または最安値出品価格）が見つかりませんでした。",
+    },
+  },
   // JAN が見つからない
   nojan: {
     site: RAKUTEN_SITE, pageTitle: "【楽天市場】見本 オリジナル福袋 2027",
@@ -99,6 +109,17 @@ const SCENARIOS = {
           return params.get("conn") === "0" ? { connected: false } : { connected: true, sellerId: "A1EXAMPLE00000", connectedAt: "2026-12-17T09:00:00+09:00", inviteCode: "ABCDE-12345" };
         }
         if (message.type === "TEST_SP_API_CONNECTION") return { success: true, message: "Amazon に接続できました。" };
+        if (message.type === "ESTIMATE_FEES") {
+          // 見本の手数料: 販売手数料は（価格 − ポイント）の見本の割合、FBA配送手数料は 1,000 円以下で安くする。feefail=1 で失敗させる
+          await new Promise((r) => setTimeout(r, 400));
+          if (params.get("feefail") === "1") return { success: false, error: "見本の失敗" };
+          const rate = (scenario && scenario.amazon && scenario.amazon.referralFeeRate) || 0.1;
+          const base = message.price - message.points;
+          const referral = Math.round(base * rate);
+          const fba = base <= 1000 ? 290 : 434;
+          window.__feeRequests = (window.__feeRequests || 0) + 1;
+          return { success: true, referralFee: Math.round(referral * 1.1), fbaFulfillmentFee: Math.round(fba * 1.1), referralFeeRate: referral / message.price };
+        }
         if (message.type !== "FETCH_AMAZON_DATA" || !scenario) return null;
         if (scenario.amazonNever) return new Promise(() => {});
         await new Promise((r) => setTimeout(r, 150));
