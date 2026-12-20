@@ -81,6 +81,16 @@
       </div>
     </section>
 
+    <!-- 追加対応サイト（任意） -->
+    <h2 class="rd-band">追加対応サイト（任意）</h2>
+    <section class="rd-options-form">
+      <div class="rd-form-group">
+        <span class="rd-form-hint">標準サイト（楽天市場・楽天ブックス・楽天ビック・Yahoo!ショッピング・LOHACO・Amazon.co.jp）は設定不要で常時使えます。下のサイトは、使うものだけ「有効にする」でページ読み取りを許可できます。</span>
+        <div id="rd-optional-sites-list" class="rd-site-list"></div>
+        <div id="rd-optional-sites-status" class="rd-status" role="status" hidden></div>
+      </div>
+    </section>
+
     <!-- Keepa API 連携（任意） -->
     <h2 class="rd-band">Keepa API 連携（任意）</h2>
     <section class="rd-options-form">
@@ -126,6 +136,7 @@
   </div>
 
   <!-- インラインスクリプトはMV3で禁止のため、外部ファイルで読み込み -->
+  <script src="lib/optional-sites.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

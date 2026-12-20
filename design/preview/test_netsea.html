@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>NetseaProvider DOM 抽出テスト（実ページHTMLスニペット）</title>
+  <style>
+    body { font-family: "Hiragino Sans", sans-serif; font-size: 13px; padding: 16px; }
+    .ok { color: #1c7c36; font-weight: 700; }
+    .ng { color: #c62828; font-weight: 700; }
+    table { border-collapse: collapse; margin-top: 12px; }
+    th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+  </style>
+</head>
+<body>
+  <h1>NetseaProvider 実ページ DOM 抽出テスト</h1>
+  <p id="summary">テスト中…</p>
+  <table id="result">
+    <tr><th>テストケース</th><th>結果</th><th>詳細</th></tr>
+  </table>
+  <script src="../../research-deck/providers/base_provider.js"></script>
+  <script src="../../research-deck/providers/netsea_provider.js"></script>
+  <script>
+    const parser = new DOMParser();
+    const parseHtml = (html) => parser.parseFromString(html, "text/html");
+
+    const CASES = [
+      {
+        name: "1. 単品・食品8%・JANあり（梅干し純 実ページ構造）",
+        html: `<!DOCTYPE html><html><head><title>※梅干し純 24粒 | NETSEA</title>
+          <script type="application/ld+json">{"@type":"Product","name":"※梅干し純 24粒","gtin13":"4946842700219"}<\/script>
+          </head><body>
+          <ul class="topicsPath"><li><a href="/">トップ</a></li><li><a href="/search/?category_id=8">食品・飲料</a></li></ul>
+          <h1 class="itemNameHd">※梅干し純 24粒</h1>
+          <div id="detailPriceTable"><table class="tableType01"><tbody>
+            <tr>
+              <td>9917624-1</td>
+              <td class="breakdownName"><p class="breakdownName">単品１個</p><p class="breakdownTxt">メーカー品番：0726-5011 JAN：4946842700219 商品管理枝番号：-</p></td>
+              <td class="tC">210<span class="taxUnit">円/点（税抜）</span></td>
+              <td class="tR"><p class="price ">161<span class="taxUnit">円（税抜）</span></p><p>（掛率 76.7%）</p></td>
+              <td class="tR">1点</td>
+              <td class="tR"><p class="taxIncluded">173<span class="taxUnit">円（税込）</span></p><p class="excludingTax">161<span class="taxUnit">円（税抜）</span></p><p class="consumptionTax">（消費税 12<span class="taxUnit">円</span>）</p></td>
+              <td class="tC"><p class="btmMgnSeth fSize03">◯ 在庫あり</p></td>
+            </tr>
+          </tbody></table></div>
+          </body></html>`,
+        check(d) {
+          return d.mode === "wholesale"
+            && d.title === "※梅干し純 24粒"
+            && d.janCode === "4946842700219"
+            && d.wholesalePrice === 161
+            && d.taxRate === 8
+            && d.setQuantity === 1
+            && d.stockStatus === "in_stock"
+            && d.priceHidden === false
+            && d.variants.length === 1;
+        },
+      },
+      {
+        name: "2. セット24点・10%・オープンプライス（花王トイレハイター 実ページ構造）",
+        html: `<!DOCTYPE html><html><body>
+          <ul class="topicsPath"><li><a href="/">トップ</a></li><li><a href="/search/?category_id=2">日用雑貨</a></li></ul>
+          <h1 class="itemNameHd">花王 除菌 トイレハイター ５００ｍｌ</h1>
+          <div id="detailPriceTable"><table class="tableType01"><tbody>
+            <tr>
+              <td>17446907-1</td>
+              <td class="breakdownName"><p class="breakdownName">【1個口】花王 除菌 トイレハイター ５００ｍｌ</p><p class="breakdownTxt">メーカー品番：- JAN：4901301018755 商品管理枝番号：4901301018755</p></td>
+              <td class="tC">オープンプライス</td>
+              <td class="tR"><p class="price ">235<span class="taxUnit">円（税抜）</span></p></td>
+              <td class="tR">24点</td>
+              <td class="tR"><p class="taxIncluded">6,204<span class="taxUnit">円（税込）</span></p><p class="excludingTax">5,640<span class="taxUnit">円（税抜）</span></p><p class="consumptionTax">（消費税 564<span class="taxUnit">円</span>）</p></td>
+              <td class="tC"><p class="btmMgnSeth fSize03">△ 残りわずか</p></td>
+            </tr>
+          </tbody></table></div>
+          </body></html>`,
+        check(d) {
+          return d.janCode === "4901301018755"
+            && d.wholesalePrice === 235
+            && d.taxRate === 10
+            && d.setQuantity === 24
+            && d.setPriceExTax === 5640
+            && d.setPriceIncTax === 6204
+            && d.stockStatus === "low_stock";
+        },
+      },
+      {
+        name: "3. 複数バリエーション・割引吹き出し除外・品切れスキップ（替え芯 実ページ構造）",
+        html: `<!DOCTYPE html><html><body>
+          <ul class="topicsPath"><li><a href="/">トップ</a></li><li><a href="/search/?category_id=2">日用雑貨</a></li></ul>
+          <h1 class="itemNameHd">替え芯 替芯 ボールペン <div class="discountPopBalloon"><div class="balloonWrap discountPop"><div class="discountBalloon"><span class="discountNum">20</span>%OFF中<span class="remainingTime">あと11日！</span></div></div></div></h1>
+          <div id="detailPriceTable"><table class="tableType01"><tbody>
+            <tr>
+              <td>10359389-1</td>
+              <td class="breakdownName"><p class="breakdownName">1.ブラック【0.8】</p><p class="breakdownTxt">メーカー品番：ballpen-shin JAN：- 商品管理枝番号：-</p></td>
+              <td class="tC">オープンプライス</td>
+              <td class="tR"><p class="price afterPrice ">30<span class="taxUnit">円（税抜）</span></p><p class="beforePrice">38<span>円（税抜）</span></p></td>
+              <td class="tR">1点</td>
+              <td class="tR"><p class="taxIncluded">33<span class="taxUnit">円（税込）</span></p><p class="excludingTax">30<span class="taxUnit">円（税抜）</span></p><p class="consumptionTax">（消費税 3<span class="taxUnit">円</span>）</p></td>
+              <td class="tC"><span class="fontstyle1">品切れ中</span></td>
+            </tr>
+            <tr>
+              <td>10359389-2</td>
+              <td class="breakdownName"><p class="breakdownName">2.ブルー【0.8】</p><p class="breakdownTxt">メーカー品番：ballpen-shin JAN：- 商品管理枝番号：-</p></td>
+              <td class="tC">オープンプライス</td>
+              <td class="tR"><p class="price afterPrice ">30<span class="taxUnit">円（税抜）</span></p><p class="beforePrice">38<span>円（税抜）</span></p></td>
+              <td class="tR">1点</td>
+              <td class="tR"><p class="taxIncluded">33<span class="taxUnit">円（税込）</span></p><p class="excludingTax">30<span class="taxUnit">円（税抜）</span></p><p class="consumptionTax">（消費税 3<span class="taxUnit">円</span>）</p></td>
+              <td class="tC"><p class="btmMgnSeth fSize03">◯ 在庫あり</p></td>
+            </tr>
+          </tbody></table></div>
+          <section class="cxenseReccomend"><div id="detailPriceTable"><table><tbody><tr><td>FAKE</td><td class="breakdownName"><p class="breakdownTxt">JAN：4946842700219</p></td><td></td><td><p class="price">999円</p></td><td>1点</td><td></td><td>在庫あり</td></tr></tbody></table></div></section>
+          </body></html>`,
+        check(d) {
+          return d.title === "替え芯 替芯 ボールペン"
+            && d.variants.length === 2
+            && d.selectedVariantIndex === 1
+            && d.wholesalePrice === 30
+            && d.taxRate === 10
+            && d.janCode === null
+            && d.stockStatus === "in_stock"
+            && d.variants[0].stockStatus === "out_of_stock";
+        },
+      },
+      {
+        name: "4. 卸価格非公開（取引申請前）でも JSON-LD から JAN 取得・クラッシュしない",
+        html: `<!DOCTYPE html><html><head>
+          <script type="application/ld+json">{"@type":"Product","name":"未承認サプライヤー商品","gtin13":"4901301018755"}<\/script>
+          </head><body>
+          <ul class="topicsPath"><li><a href="/">トップ</a></li><li><a href="/search/?category_id=8">食品・飲料</a></li><li><a href="/search/?category_id=810">お酒・ビール</a></li></ul>
+          <h1 class="itemNameHd">未承認サプライヤー商品</h1>
+          <p>卸価格は非公開です。取引申請が必要です。</p>
+          </body></html>`,
+        check(d) {
+          return d.title === "未承認サプライヤー商品"
+            && d.janCode === "4901301018755"
+            && d.priceHidden === true
+            && d.wholesalePrice === 0
+            && d.taxRate === 10 // お酒カテゴリなので食品配下でも 10%
+            && d.variants.length === 0;
+        },
+      },
+    ];
+
+    let ok = 0, ng = 0;
+    const table = document.getElementById("result");
+    for (const c of CASES) {
+      const doc = parseHtml(c.html);
+      const provider = new NetseaProvider(doc);
+      const data = provider.extractData();
+      const passed = c.check(data);
+      passed ? ok++ : ng++;
+      table.insertAdjacentHTML("beforeend", `<tr><td>${c.name}</td><td class="${passed ? "ok" : "ng"}">${passed ? "PASS" : "FAIL"}</td><td><code>${JSON.stringify(data)}</code></td></tr>`);
+    }
+    document.getElementById("summary").innerHTML = `PASS: <span class="ok">${ok}</span> / FAIL: <span class="${ng ? "ng" : "ok"}">${ng}</span>`;
+    window.__netseaTestDone = { ok, ng };
+  </script>
+</body>
+</html>

@@ -7,9 +7,97 @@
 // --- Service WorkerでモジュールをimportScript ---
 // Manifest V3のService Workerではimportが使えないため、
 // importScriptsで読み込む
-importScripts("lib/sp-api-client.js", "lib/sales-estimator.js", "lib/keepa-client.js");
+importScripts("lib/sp-api-client.js", "lib/sales-estimator.js", "lib/keepa-client.js", "lib/optional-sites.js");
 
-// --- インストール・更新時の後片付け ---
+// ============================================================
+// 追加対応サイト（optional_host_permissions + chrome.scripting）の同期
+// 許可済みの追加サイトだけコンテンツスクリプトを動的登録し、
+// 権限が取り消されたサイトは登録解除する。並行実行による競合を防ぐため直列化する。
+// ============================================================
+let optionalSitesSyncQueue = Promise.resolve();
+
+function syncOptionalSiteScripts() {
+  optionalSitesSyncQueue = optionalSitesSyncQueue
+    .catch(() => {})
+    .then(() => runSyncOptionalSiteScripts());
+  return optionalSitesSyncQueue;
+}
+
+async function runSyncOptionalSiteScripts() {
+  if (!chrome.scripting || !Array.isArray(OPTIONAL_SITES)) return [];
+
+  let registered = [];
+  try {
+    registered = await chrome.scripting.getRegisteredContentScripts();
+  } catch (err) {
+    console.log("ResearchDeck: 動的スクリプト一覧の取得に失敗しました -", err?.message || err);
+    return [];
+  }
+  const registeredMap = new Map(registered.map((item) => [item.id, item]));
+  const knownIds = new Set(OPTIONAL_SITES.map((s) => s.scriptId));
+
+  // レジストリから削除された旧 rd-site-* スクリプトがあれば掃除する
+  const staleIds = registered
+    .map((item) => item.id)
+    .filter((id) => id.startsWith("rd-site-") && !knownIds.has(id));
+  if (staleIds.length > 0) {
+    try {
+      await chrome.scripting.unregisterContentScripts({ ids: staleIds });
+    } catch (err) {
+      console.log("ResearchDeck: 旧動的スクリプトの解除に失敗しました -", err?.message || err);
+    }
+  }
+
+  const statuses = [];
+  for (const site of OPTIONAL_SITES) {
+    let hasPermission = false;
+    try {
+      hasPermission = await chrome.permissions.contains({ origins: site.origins });
+    } catch (err) {
+      console.log(`ResearchDeck: ${site.id} の権限確認に失敗しました -`, err?.message || err);
+    }
+
+    const exists = registeredMap.has(site.scriptId);
+    let registeredOk = exists;
+    if (hasPermission) {
+      const def = {
+        id: site.scriptId,
+        matches: site.matches,
+        js: site.js,
+        runAt: "document_idle",
+        persistAcrossSessions: true,
+      };
+      try {
+        if (exists) {
+          await chrome.scripting.updateContentScripts([def]);
+        } else {
+          await chrome.scripting.registerContentScripts([def]);
+        }
+        registeredOk = true;
+      } catch (err) {
+        console.log(`ResearchDeck: ${site.id} のスクリプト登録に失敗しました -`, err?.message || err);
+        registeredOk = exists;
+      }
+    } else if (exists) {
+      try {
+        await chrome.scripting.unregisterContentScripts({ ids: [site.scriptId] });
+        registeredOk = false;
+      } catch (err) {
+        console.log(`ResearchDeck: ${site.id} のスクリプト解除に失敗しました -`, err?.message || err);
+      }
+    }
+
+    statuses.push({
+      id: site.id,
+      hasPermission,
+      enabled: hasPermission && registeredOk,
+    });
+  }
+
+  return statuses;
+}
+
+// --- インストール・更新時の後片付けと追加サイトの復元 ---
 // 公開版で削除したセルタナ連携の設定値が旧バージョンから残っている場合に削除する
 // 旧版（利用者が自分の開発者キーを入れる方式）の値も消す。旧版のリフレッシュトークンは別のアプリのものなので、
 // 新しい連携方式では使えない。その場合は連携し直してもらう。
@@ -26,7 +114,23 @@ chrome.runtime.onInstalled.addListener(async () => {
       "sp_token_expires_at",
     ]);
   }
+  await syncOptionalSiteScripts();
 });
+
+// ブラウザ起動時や Chrome 設定画面から権限が変わったときも動的スクリプトを同期する
+chrome.runtime.onStartup.addListener(() => {
+  syncOptionalSiteScripts();
+});
+if (chrome.permissions?.onAdded) {
+  chrome.permissions.onAdded.addListener(() => {
+    syncOptionalSiteScripts();
+  });
+}
+if (chrome.permissions?.onRemoved) {
+  chrome.permissions.onRemoved.addListener(() => {
+    syncOptionalSiteScripts();
+  });
+}
 
 // ============================================================
 // メッセージリスナー
@@ -143,6 +247,14 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     disconnectKeepa()
       .then(() => sendResponse({ success: true }))
       .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  // 追加対応サイトの状態取得・動的スクリプト同期（設定画面から）
+  if (message.type === "GET_OPTIONAL_SITES_STATUS" || message.type === "SYNC_OPTIONAL_SITES") {
+    syncOptionalSiteScripts()
+      .then((sites) => sendResponse({ success: true, sites }))
+      .catch((err) => sendResponse({ success: false, error: err.message, sites: [] }));
     return true;
   }
 

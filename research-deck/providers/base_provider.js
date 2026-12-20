@@ -7,6 +7,7 @@ class BaseProvider {
   constructor(doc = document) {
     this.doc = doc;
     this.siteName = "共通仕入れ元";
+    this.mode = "retail";
     this.pointsName = "ポイント";
     this.extraPointName = "追加ポイント";
     this.extraPointRateDefault = 0;
@@ -101,4 +102,8 @@ class BaseProvider {
     }
     return null;
   }
+}
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = BaseProvider;
 }

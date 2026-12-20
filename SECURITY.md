@@ -10,7 +10,8 @@ ResearchDeck が通信する相手、送る情報、保存する情報、使う�
 - 任意機能として Keepa API（`https://api.keepa.com`）との連携に対応しています。これは `optional_host_permissions` で定義しており、設定画面で Keepa API キーを入力して明示的に通信許可を与えた利用者のみ通信します。Keepa API キーはブラウザ内にのみ保存し、中継サーバーには一切送りません。
 - 商品ページから読んだ価格・ポイント・クーポンなどは、ブラウザの中で計算に使うだけで、どこにも送りません。Amazon に送るのは JAN または ASIN です（詳しくは下の表）。
 - 商品ページには何も書き込みません。計算結果は、Chrome のサイドパネル（拡張機能の中の画面）に出します。
-- 閲覧履歴、Cookie、タブの一覧、ほかのサイトの内容は読みません。そのための権限（`history`・`cookies`・`tabs`・`webRequest`・`scripting` など）を持っていません。
+- 閲覧履歴、Cookie、タブの一覧、許可されていないほかのサイトの内容は読みません。そのための権限（`history`・`cookies`・`tabs`・`webRequest` など）を持っていません。
+- 追加対応サイト（NETSEA など）の読み取りには、`optional_host_permissions` と `scripting` 権限（`chrome.scripting.registerContentScripts()`）を使います。設定画面で利用者が明示的に有効化・許可した追加サイトの商品ページにだけ読み取りスクリプトを動的登録し、許可していないサイトでは一切動作しません。
 - 外部のコードを読み込んで実行することはありません（`eval`・`new Function`・外部の `<script>` はありません）。拡張機能のコードは、このリポジトリの `research-deck/` フォルダにあるものがすべてです。
 
 ## 通信先と送る情報
@@ -52,6 +53,7 @@ Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchW
 - `SAVE_KEEPA_KEY`: 設定画面で入れた Keepa API キーを検証して保存
 - `TEST_KEEPA_CONNECTION`: Keepa の接続と残りトークン数を確認
 - `DISCONNECT_KEEPA`: Keepa API キーとキャッシュを削除
+- `GET_OPTIONAL_SITES_STATUS` / `SYNC_OPTIONAL_SITES`: 追加対応サイトの許可状態の確認と、動的コンテンツスクリプトの登録・解除を同期
 
 拡張機能の中のやりとりは、ほかに2つあります。どちらも拡張機能の外には出ません。
 
@@ -98,8 +100,9 @@ Keepa 連携の「Keepa連携を解除する」（`disconnectKeepa()`）では�
 | `storage` | 上の「保存する情報」の `chrome.storage.local` および `chrome.storage.session` |
 | `identity` | `connectAmazon()` でセラーセントラルの承認画面を開く |
 | `sidePanel` | 計算結果をサイドパネルに出す（`research-deck/sidepanel.html`）。拡張機能のアイコンを押すと開きます |
+| `scripting` | 設定画面で利用者が有効化した追加対応サイト（NETSEA など）の商品ページにだけ、読み取り用コンテンツスクリプトを動的登録・解除するため（`chrome.scripting.registerContentScripts()` / `unregisterContentScripts()`） |
 | `host_permissions`: `https://emery-auth.selltana.workers.dev/*`、`https://sellingpartnerapi-fe.amazon.com/*` | 上の通常の2つの通信先 |
-| `optional_host_permissions`: `https://api.keepa.com/*` | 任意機能（Keepa API 連携）を設定画面で有効化した利用者のみ許可を求める通信先 |
+| `optional_host_permissions`: `https://api.keepa.com/*`、`https://www.netsea.jp/*` | 任意機能（Keepa API 連携、および NETSEA などの追加対応サイト）を設定画面で有効化した利用者のみ許可を求める対象 |
 
 ## 商品ページで読むもの
 
@@ -108,6 +111,7 @@ Keepa 連携の「Keepa連携を解除する」（`disconnectKeepa()`）では�
 | ページ | 読み込むスクリプト | 読むもの |
 |---|---|---|
 | 楽天市場（`item.rakuten.co.jp`）、楽天ビック、楽天ブックス、Yahoo!ショッピング（`store.shopping.yahoo.co.jp`）、LOHACO、Amazon.co.jp | `research-deck/providers/*.js`、`research-deck/content.js` | 商品の JAN・ASIN・価格・ポイント・クーポン・ページのタイトル |
+| 追加対応サイト（任意・設定画面で有効化時のみ）: NETSEA（`www.netsea.jp/shop/*`） | `research-deck/providers/base_provider.js`、`research-deck/providers/netsea_provider.js`、`research-deck/content.js`（`chrome.scripting.registerContentScripts()` で動的登録） | 商品のタイトル・バリエーション別の JAN・税抜卸値・消費税率・セット毎数量・在庫状況 |
 | セラーセントラルの料金シミュレーター（URL に `revcal` か `profitabilitycalculator` を含むページだけ） | `research-deck/amazon_calculator.js` | URL に `asin` が付いているときだけ、その ASIN を検索欄に入れて検索ボタンを押します。セラーセントラルのほかのページでは読み込まれません。どこにも送りません |
 
 商品の情報を探すために、ページの文字を読みます（`providers/*.js` の `extractData()`）。`content.js` はページに何も書き込まず、サイドパネルに聞かれたとき（`RD_EXTRACT`）に、読んだ値を返すだけです。読んだ値はサイドパネルの表示と計算に使います。拡張機能の外に出るのは、`FETCH_AMAZON_DATA` で送る JAN と ASIN だけです。

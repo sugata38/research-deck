@@ -54,14 +54,16 @@
   "permissions": [
     "storage",
     "identity",
-    "sidePanel"
+    "sidePanel",
+    "scripting"
   ],
   "host_permissions": [
     "https://emery-auth.selltana.workers.dev/*",
     "https://sellingpartnerapi-fe.amazon.com/*"
   ],
   "optional_host_permissions": [
-    "https://api.keepa.com/*"
+    "https://api.keepa.com/*",
+    "https://www.netsea.jp/*"
   ],
   "side_panel": {
     "default_path": "sidepanel.html"

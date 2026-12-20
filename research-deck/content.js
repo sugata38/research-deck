@@ -12,21 +12,23 @@ let provider = null; // 現在のショッピングサイト用プロバイダ�
 // ============================================================
 function initProvider() {
   const hostname = window.location.hostname;
-  if (hostname.includes("biccamera.rakuten.co.jp")) {
+  if (hostname.includes("biccamera.rakuten.co.jp") && typeof RakutenProvider !== "undefined") {
     provider = new RakutenProvider(document);
     provider.siteName = "楽天ビック";
-  } else if (hostname.includes("books.rakuten.co.jp")) {
+  } else if (hostname.includes("books.rakuten.co.jp") && typeof RakutenProvider !== "undefined") {
     provider = new RakutenProvider(document);
     provider.siteName = "楽天ブックス";
-  } else if (hostname.includes("rakuten.co.jp")) {
+  } else if (hostname.includes("rakuten.co.jp") && typeof RakutenProvider !== "undefined") {
     provider = new RakutenProvider(document);
-  } else if (hostname.includes("lohaco.yahoo.co.jp")) {
+  } else if (hostname.includes("lohaco.yahoo.co.jp") && typeof YahooProvider !== "undefined") {
     provider = new YahooProvider(document);
     provider.siteName = "LOHACO";
-  } else if (hostname.includes("yahoo.co.jp")) {
+  } else if (hostname.includes("yahoo.co.jp") && typeof YahooProvider !== "undefined") {
     provider = new YahooProvider(document);
-  } else if (hostname.includes("amazon.co.jp")) {
+  } else if (hostname.includes("amazon.co.jp") && typeof AmazonProvider !== "undefined") {
     provider = new AmazonProvider(document);
+  } else if (hostname === "www.netsea.jp" && typeof NetseaProvider !== "undefined") {
+    provider = new NetseaProvider(document);
   } else {
     provider = new BaseProvider(document); // 動作しないダミー
   }
@@ -64,6 +66,12 @@ function isDetailPage() {
 
   if (hostname.includes("amazon.co.jp")) return /\/(?:dp|gp\/product)\/([A-Z0-9]{10})/i.test(path);
 
+  // NETSEA の商品詳細ページは /shop/<サプライヤーID>/<商品コード> の構造
+  if (hostname === "www.netsea.jp") {
+    const pathParts = path.split("/").filter((p) => p);
+    return pathParts.length >= 3 && pathParts[0] === "shop";
+  }
+
   return false;
 }
 
@@ -80,17 +88,19 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return;
   }
   try {
+    const shopData = provider.extractData();
     sendResponse({
       isDetail: true,
       site: {
         siteName: provider.siteName,
+        mode: provider.mode || "retail",
         pointsName: provider.pointsName,
         extraPointName: provider.extraPointName,
         extraPointRateDefault: provider.extraPointRateDefault,
         dotClass: provider.dotClass,
       },
-      shopData: provider.extractData(),
-      pageTitle: document.title || "",
+      shopData,
+      pageTitle: shopData.title || document.title || "",
     });
   } catch (err) {
     console.error("ResearchDeck: 商品の情報を読み取れませんでした -", err);
@@ -113,7 +123,7 @@ if (isDetailPage()) {
 // URL とページの中身だけを書き換えることがある。そのままだとパネルが前の商品のままになるので、
 // 1秒ごとに今の ASIN を見て、変わったらサイドパネルに知らせて読み直してもらう。
 // ============================================================
-if (provider instanceof AmazonProvider) {
+if (typeof AmazonProvider !== "undefined" && provider instanceof AmazonProvider) {
   const currentAsin = () => (isDetailPage() ? provider.extractAsin() : null);
   let lastAsin = currentAsin();
   setInterval(() => {

@@ -86,6 +86,43 @@
   color: var(--rd-sub);
 }
 
+/* --- 卸サイト向けバリエーション選択プルダウン --- */
+.rd-variant-wrap {
+  margin-top: 8px;
+}
+
+.rd-variant-label {
+  display: block;
+  margin-bottom: 3px;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--rd-sub);
+}
+
+.rd-variant-select {
+  width: 100%;
+  height: 32px;
+  padding: 0 8px;
+  box-sizing: border-box;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--rd-text);
+  background: var(--rd-field);
+  border: 1px solid var(--rd-stroke);
+  border-radius: 0;
+}
+
+.rd-variant-select:focus {
+  outline: 2px solid var(--rd-link);
+  outline-offset: -2px;
+}
+
+.rd-variant-select option {
+  color: var(--rd-text);
+  background: var(--rd-surface);
+}
+
 /* JAN・ASIN の行。左に番号、右に検索ボタン */
 .rd-code-row {
   display: flex;
@@ -348,6 +385,53 @@
 
 /* −・+ の無い欄（円の額）。左右に少し余白を置く */
 .rd-stepper-plain { padding: 0 6px 0 10px; }
+
+/* --- 卸サイト向け 消費税（10% / 8%）2択切替（高さは .rd-stepper と同じ 32px） --- */
+.rd-tax-segment {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  height: 32px;
+  background: var(--rd-field);
+}
+
+.rd-tax-segment label {
+  position: relative;
+  display: flex;
+  cursor: pointer;
+}
+
+.rd-tax-segment input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.rd-tax-segment span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--rd-sub);
+  background: var(--rd-field);
+}
+
+.rd-tax-segment label:hover span { color: var(--rd-text); }
+.rd-tax-segment input:checked + span { color: var(--rd-surface); background: var(--rd-text); }
+.rd-tax-segment input:focus-visible + span { outline: 2px solid var(--rd-link); outline-offset: -2px; }
+
+.rd-wholesale-note {
+  margin-bottom: 10px;
+  padding: 6px 8px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--rd-text);
+  background: var(--rd-caution-tint);
+  border-left: 3px solid var(--rd-badge-caution);
+}
+
+.rd-loss-text { color: var(--rd-danger); }
 
 /* --- 明細の行（実質仕入れ値の内訳・手数料・詳しいこと） --- */
 .rd-rows { display: flex; flex-direction: column; gap: 2px; }

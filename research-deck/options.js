@@ -60,6 +60,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     versionSpan.textContent = `v${manifestData.version}`;
   }
   await refreshConnectionState();
+  await refreshOptionalSites();
   await refreshKeepaState();
 });
 
@@ -361,4 +362,125 @@ if (keepaDisconnectBtn) {
       await refreshKeepaState();
     }
   });
+}
+
+// ============================================================
+// 追加対応サイト（任意・optional_host_permissions + scripting 動的登録）
+// ============================================================
+const optionalSitesListEl = document.getElementById("rd-optional-sites-list");
+const optionalSitesStatusDiv = document.getElementById("rd-optional-sites-status");
+
+function showOptionalSitesStatus(message, type) {
+  if (!optionalSitesStatusDiv) return;
+  optionalSitesStatusDiv.textContent = message;
+  optionalSitesStatusDiv.hidden = false;
+  optionalSitesStatusDiv.className = `rd-status rd-status-${type}`;
+  if (type === "success") {
+    setTimeout(() => {
+      optionalSitesStatusDiv.hidden = true;
+    }, 6000);
+  }
+}
+
+async function refreshOptionalSites() {
+  if (!optionalSitesListEl || typeof OPTIONAL_SITES === "undefined") return;
+
+  let statusMap = new Map();
+  try {
+    const res = await chrome.runtime.sendMessage({ type: "GET_OPTIONAL_SITES_STATUS" });
+    if (res && Array.isArray(res.sites)) {
+      statusMap = new Map(res.sites.map((s) => [s.id, s]));
+    }
+  } catch (err) {
+    console.error("ResearchDeck: 追加対応サイトの状態を読み込めませんでした -", err);
+  }
+
+  // background からの応答が空だった場合でも権限状態だけは直接確認する
+  optionalSitesListEl.textContent = "";
+  for (const site of OPTIONAL_SITES) {
+    let enabled = false;
+    const state = statusMap.get(site.id);
+    if (state) {
+      enabled = Boolean(state.enabled);
+    } else {
+      try {
+        enabled = await chrome.permissions.contains({ origins: site.origins });
+      } catch {
+        enabled = false;
+      }
+    }
+
+    const row = document.createElement("div");
+    row.className = "rd-site-row";
+
+    const head = document.createElement("div");
+    head.className = "rd-site-head";
+
+    const nameWrap = document.createElement("div");
+    nameWrap.className = "rd-site-name-wrap";
+
+    const nameEl = document.createElement("span");
+    nameEl.className = "rd-site-name";
+    nameEl.textContent = site.name;
+
+    const catEl = document.createElement("span");
+    catEl.className = "rd-site-cat";
+    catEl.textContent = site.category;
+
+    const badgeEl = document.createElement("span");
+    badgeEl.className = enabled ? "rd-badge rd-badge-ok" : "rd-badge";
+    badgeEl.textContent = enabled ? "有効" : "オフ";
+
+    nameWrap.append(nameEl, catEl, badgeEl);
+
+    const actionBtn = document.createElement("button");
+    actionBtn.type = "button";
+    actionBtn.className = enabled ? "rd-btn rd-btn-sm rd-btn-danger" : "rd-btn rd-btn-sm rd-btn-primary";
+    actionBtn.textContent = enabled ? "無効にする" : "有効にする";
+    actionBtn.addEventListener("click", () => toggleOptionalSite(site, !enabled, actionBtn));
+
+    head.append(nameWrap, actionBtn);
+
+    const descEl = document.createElement("p");
+    descEl.className = "rd-site-desc";
+    descEl.textContent = `${site.description}（対象: ${site.domainLabel}）`;
+
+    row.append(head, descEl);
+    optionalSitesListEl.append(row);
+  }
+}
+
+async function toggleOptionalSite(site, enable, button) {
+  button.disabled = true;
+  try {
+    if (enable) {
+      showOptionalSitesStatus(`${site.name}（${site.domainLabel}）の読み取り許可を確認しています…`, "info");
+      // 必ずクリックのユーザー操作起点で権限リクエストを実行する
+      const granted = await chrome.permissions.request({ origins: site.origins });
+      if (!granted) {
+        showOptionalSitesStatus(`${site.name} の読み取りが許可されなかったため、有効化を中止しました。`, "error");
+        return;
+      }
+      const res = await chrome.runtime.sendMessage({ type: "SYNC_OPTIONAL_SITES" });
+      if (res && res.success) {
+        showOptionalSitesStatus(`${site.name} を有効にしました。すでに開いている商品ページは再読み込みすると反映されます。`, "success");
+      } else {
+        showOptionalSitesStatus(`${site.name} のスクリプト登録に失敗しました: ${res?.error || "不明なエラー"}`, "error");
+      }
+    } else {
+      showOptionalSitesStatus(`${site.name} を無効にしています…`, "info");
+      try {
+        await chrome.permissions.remove({ origins: site.origins });
+      } catch {
+        // すでに権限が無い場合はそのまま同期に進む
+      }
+      await chrome.runtime.sendMessage({ type: "SYNC_OPTIONAL_SITES" });
+      showOptionalSitesStatus(`${site.name} を無効にし、ページ読み取り許可を取り消しました。`, "success");
+    }
+  } catch (err) {
+    showOptionalSitesStatus(`設定を変更できませんでした: ${err.message}`, "error");
+  } finally {
+    button.disabled = false;
+    await refreshOptionalSites();
+  }
 }

@@ -21,7 +21,7 @@
       doc.querySelectorAll("script").forEach((s) => s.remove());
       doc.querySelectorAll("img[src]").forEach((img) => img.setAttribute("src", base + img.getAttribute("src")));
       document.body.innerHTML = doc.body.innerHTML;
-      for (const src of ["theme.js", "options.js"]) {
+      for (const src of ["theme.js", "lib/optional-sites.js", "options.js"]) {
         await new Promise((resolve) => {
           const s = document.createElement("script");
           s.src = base + src;

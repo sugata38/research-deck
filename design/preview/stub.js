@@ -5,6 +5,7 @@
 const RAKUTEN_SITE = { siteName: "楽天市場", pointsName: "獲得ポイント", extraPointName: "追加ポイント", extraPointRateDefault: 0, dotClass: "rd-dot-rakuten" };
 const YAHOO_SITE = { siteName: "Yahoo!ショッピング", pointsName: "PayPayポイント等", extraPointName: "追加ポイント", extraPointRateDefault: 0, dotClass: "rd-dot-yahoo" };
 const AMAZON_SITE = { siteName: "Amazon.co.jp", pointsName: "還元ポイント", extraPointName: "その他還元", extraPointRateDefault: 0, dotClass: "rd-dot-market" };
+const NETSEA_SITE = { siteName: "NETSEA", mode: "wholesale", pointsName: "ポイント", extraPointName: "追加ポイント", extraPointRateDefault: 0, dotClass: "rd-dot-wholesale" };
 
 const NETGEAR_AMAZON = {
   asin: "B08QRJVQ6N", title: "ネットギア NETGEAR ギガビット8ポート アンマネージスイッチ GS308EP PoE+ 対応 62W",
@@ -203,6 +204,52 @@ const SCENARIOS = {
       hasVariations: false,
     },
   },
+  // NETSEA（卸・食品8%・単品）
+  netsea_food: {
+    site: NETSEA_SITE, pageTitle: "見本 梅干しタブレット 24粒",
+    shopData: {
+      mode: "wholesale", title: "見本 梅干しタブレット 24粒", janCode: "4946842700219",
+      price: 161, wholesalePrice: 161, taxRate: 8, packSize: 1, shippingPerUnit: 0,
+      setQuantity: 1, setPriceExTax: 161, setPriceIncTax: 173, stockStatus: "in_stock", stockText: "在庫あり",
+      priceHidden: false, selectedVariantIndex: 0,
+      variants: [{ id: "9917624-1", label: "単品1個", janCode: "4946842700219", unitPriceExTax: 161, setQuantity: 1, setPriceExTax: 161, setPriceIncTax: 173, taxRate: 8, stockStatus: "in_stock", stockText: "在庫あり" }],
+    },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B00NETSEA01", title: "見本 梅干しタブレット 24粒", categoryName: "食品・飲料・お酒", janCode: "4946842700219",
+      amazonPrice: 680, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 680, fbmLowestPrice: 720,
+      payout: 302, referralFee: 60, fbaFulfillmentFee: 310, monthlyStorageFee: 8, totalFees: 378, monthlyStorageFeeDetails: null,
+      numberOfNewOffers: 6, salesRank: 4320, estimatedMonthlySales: 180, salesEstimateConfidence: "中位", hasVariations: false,
+    },
+  },
+  // NETSEA（卸・24点ケース・10%・複数バリエーション切替）
+  netsea_variants: {
+    site: NETSEA_SITE, pageTitle: "見本 除菌トイレクリーナー 500ml",
+    shopData: {
+      mode: "wholesale", title: "見本 除菌トイレクリーナー 500ml", janCode: "4901301018755",
+      price: 235, wholesalePrice: 235, taxRate: 10, packSize: 1, shippingPerUnit: 20,
+      setQuantity: 24, setPriceExTax: 5640, setPriceIncTax: 6204, stockStatus: "low_stock", stockText: "残りわずか",
+      priceHidden: false, selectedVariantIndex: 1,
+      variants: [
+        { id: "17446907-1", label: "本体 500ml（旧パッケージ）", janCode: "4900000000030", unitPriceExTax: 220, setQuantity: 24, setPriceExTax: 5280, setPriceIncTax: 5808, taxRate: 10, stockStatus: "out_of_stock", stockText: "品切れ中" },
+        { id: "17446907-2", label: "本体 500ml（現行品）", janCode: "4901301018755", unitPriceExTax: 235, setQuantity: 24, setPriceExTax: 5640, setPriceIncTax: 6204, taxRate: 10, stockStatus: "low_stock", stockText: "残りわずか" },
+        { id: "17446907-3", label: "業務用 2L（JANなし見本）", janCode: null, unitPriceExTax: 780, setQuantity: 6, setPriceExTax: 4680, setPriceIncTax: 5148, taxRate: 10, stockStatus: "in_stock", stockText: "在庫あり" },
+      ],
+    },
+    amazonByJan: {
+      "4901301018755": {
+        ...NETGEAR_AMAZON, asin: "B00NETSEA02", title: "見本 除菌トイレクリーナー 500ml", categoryName: "ドラッグストア", janCode: "4901301018755",
+        amazonPrice: 980, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 980, fbmLowestPrice: 1050,
+        payout: 492, referralFee: 86, fbaFulfillmentFee: 390, monthlyStorageFee: 12, totalFees: 488, monthlyStorageFeeDetails: null,
+        numberOfNewOffers: 9, salesRank: 2150, estimatedMonthlySales: 320, salesEstimateConfidence: "中位", hasVariations: true,
+      },
+      "4900000000030": {
+        ...NETGEAR_AMAZON, asin: "B00NETSEA03", title: "見本 除菌トイレクリーナー 500ml（旧パッケージ）", categoryName: "ドラッグストア", janCode: "4900000000030",
+        amazonPrice: 1280, priceSource: "FBA最安値", amazonDirectPrice: null, fbaLowestPrice: 1280, fbmLowestPrice: 1350,
+        payout: 760, referralFee: 112, fbaFulfillmentFee: 396, monthlyStorageFee: 12, totalFees: 520, monthlyStorageFeeDetails: null,
+        numberOfNewOffers: 3, salesRank: 8900, estimatedMonthlySales: 75, salesEstimateConfidence: "中位", hasVariations: false,
+      },
+    },
+  },
   // 商品ページではない
   empty: null,
 };
@@ -218,13 +265,17 @@ const SCENARIOS = {
   const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
   let keepaConnected = params.get("keepa") === "1";
-  let keepaPermGranted = keepaConnected;
+  const grantedOrigins = new Set();
+  if (keepaConnected) grantedOrigins.add("https://api.keepa.com/*");
+  if (params.get("netsea") === "1") grantedOrigins.add("https://www.netsea.jp/*");
+
+  const hasAllOrigins = (origins = []) => origins.length > 0 && origins.every((o) => grantedOrigins.has(o));
 
   window.chrome = {
     permissions: {
-      async contains() { return keepaPermGranted; },
-      async request() { keepaPermGranted = true; return true; },
-      async remove() { keepaPermGranted = false; return true; },
+      async contains({ origins = [] } = {}) { return hasAllOrigins(origins); },
+      async request({ origins = [] } = {}) { origins.forEach((o) => grantedOrigins.add(o)); return true; },
+      async remove({ origins = [] } = {}) { origins.forEach((o) => grantedOrigins.delete(o)); return true; },
     },
     runtime: {
       id: "preview",
@@ -234,7 +285,18 @@ const SCENARIOS = {
           return params.get("conn") === "0" ? { connected: false } : { connected: true, sellerId: "A1EXAMPLE00000", connectedAt: "2026-12-17T09:00:00+09:00", inviteCode: "ABCDE-12345" };
         }
         if (message.type === "TEST_SP_API_CONNECTION") return { success: true, message: "Amazon に接続できました。" };
+        if (message.type === "GET_OPTIONAL_SITES_STATUS" || message.type === "SYNC_OPTIONAL_SITES") {
+          const list = typeof OPTIONAL_SITES !== "undefined" ? OPTIONAL_SITES : [];
+          return {
+            success: true,
+            sites: list.map((s) => {
+              const hasPermission = hasAllOrigins(s.origins);
+              return { id: s.id, hasPermission, enabled: hasPermission };
+            }),
+          };
+        }
         if (message.type === "GET_KEEPA_STATUS") {
+          const keepaPermGranted = grantedOrigins.has("https://api.keepa.com/*");
           return keepaConnected
             ? { configured: true, hasPermission: keepaPermGranted, enabled: keepaPermGranted, tokensLeft: 185, tokensUpdatedAt: Date.now() }
             : { configured: false, hasPermission: false, enabled: false, tokensLeft: null, tokensUpdatedAt: null };
@@ -265,6 +327,10 @@ const SCENARIOS = {
         if (scenario.amazonNever) return new Promise(() => {});
         await new Promise((r) => setTimeout(r, 150));
         if (scenario.amazonFail) return clone(scenario.amazonFail);
+        if (scenario.amazonByJan && message.janCode) {
+          const matched = scenario.amazonByJan[message.janCode];
+          return matched ? { success: true, data: clone(matched) } : { success: false, error: "PRODUCT_NOT_FOUND" };
+        }
         return scenario.amazon ? { success: true, data: clone(scenario.amazon) } : { success: false, error: "PRODUCT_NOT_FOUND" };
       },
       openOptionsPage() { window.open("../../research-deck/options.html?preview=1"); },
