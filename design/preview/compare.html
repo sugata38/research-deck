@@ -26,15 +26,15 @@
       ["追加ポイントの + を 3 回", (d) => click(d, "rd-extra-point-plus", 3)],
       ["クーポンに 500 を入れる", (d) => setInput(d, "rd-input-coupon", "500")],
       ["クーポン(%) の + を 2 回", (d) => click(d, "rd-coupon-percent-plus", 2)],
-      ["クーポンの − を 1 回", (d) => click(d, "rd-coupon-minus", 1)],
+      ["クーポンに 400 を入れる（円の欄は −・+ をなくした）", (d) => setInput(d, "rd-input-coupon", "400")],
       ["追加ポイントに 0 を入れる", (d) => setInput(d, "rd-input-extra-point", "0")],
     ];
     const AMAZON_STEPS = [
       ["読み込んだまま", () => {}],
       ["仕入れ値に 2500 を入れる", (d) => setInput(d, "rd-input-purchase-price", "2500")],
       ["ポイント還元に 5 を入れる", (d) => setInput(d, "rd-input-point-rate", "5")],
-      ["クーポンの + を 2 回", (d) => click(d, "rd-coupon-plus", 2)],
-      ["仕入れ値の − を 3 回", (d) => click(d, "rd-purchase-price-minus", 3)],
+      ["クーポンに 200 を入れる", (d) => setInput(d, "rd-input-coupon", "200")],
+      ["仕入れ値に 2200 を入れる", (d) => setInput(d, "rd-input-purchase-price", "2200")],
     ];
     const CASES = [["rakuten", SHOP_STEPS], ["gain", SHOP_STEPS], ["yahoo", SHOP_STEPS], ["nojan", SHOP_STEPS], ["reauth", SHOP_STEPS], ["amazon", AMAZON_STEPS]];
 

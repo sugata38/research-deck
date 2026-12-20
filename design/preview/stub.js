@@ -15,7 +15,7 @@ const NETGEAR_AMAZON = {
   monthlyStorageFeeDetails: { isStandardSize: true, isApparel: false, isQ4: true, longestSide: 26, medianSide: 16, shortestSide: 5, weight: 0.8, volume: 2080, baseRate: 18.31 },
   totalFees: 1141, pricingError: null, feesError: null,
   canSell: true, requiresApproval: false, restrictionReasons: [], approvalLink: null,
-  numberOfNewOffers: 49, salesRank: 3057, estimatedMonthlySales: 98, salesEstimateConfidence: "中", hasVariations: true,
+  numberOfNewOffers: 49, salesRank: 3057, estimatedMonthlySales: 98, salesEstimateConfidence: "中位", hasVariations: true,
 };
 
 const SCENARIOS = {
@@ -37,7 +37,7 @@ const SCENARIOS = {
       feesError: "手数料を取得できなかったため、販売手数料は概算（10%）です。",
       canSell: false, requiresApproval: true, approvalLink: "https://sellercentral.amazon.co.jp/hz/approvalrequest?asin=B0DM249793",
       restrictionReasons: ["このブランドの出品には申請が必要です。"],
-      numberOfNewOffers: 7, salesRank: 28787, estimatedMonthlySales: 86, salesEstimateConfidence: "高", hasVariations: false,
+      numberOfNewOffers: 7, salesRank: 28787, estimatedMonthlySales: 86, salesEstimateConfidence: "下位", hasVariations: false,
       sameJanItems: [{ asin: "B0DM249794", title: "見本 ワイヤレスマウス 2個セット" }, { asin: "B0DM249795", title: "見本 ワイヤレスマウス 3個セット" }],
     },
   },
@@ -49,13 +49,13 @@ const SCENARIOS = {
       ...NETGEAR_AMAZON, asin: "B00ABCDEFG", title: "見本 緑茶 500ml×24本", categoryName: "食品・飲料・お酒", janCode: "4901085089286",
       amazonPrice: 3580, priceSource: "カート価格", amazonDirectPrice: 3580, fbaLowestPrice: 3620, fbmLowestPrice: null, payout: 2701,
       referralFee: 315, fbaFulfillmentFee: 514, monthlyStorageFee: 50, totalFees: 879, monthlyStorageFeeDetails: null,
-      numberOfNewOffers: 12, salesRank: 812, estimatedMonthlySales: 640, salesEstimateConfidence: "中", hasVariations: false,
+      numberOfNewOffers: 12, salesRank: 812, estimatedMonthlySales: 640, salesEstimateConfidence: "上位", hasVariations: false,
     },
   },
   // Amazon の商品ページ（仕入れ想定を入れる）
   amazon: {
     site: AMAZON_SITE, pageTitle: "Amazon.co.jp: 見本 ワイヤレスマウス",
-    shopData: { asin: "B0DM249793", janCode: null, price: 1980, points: 0, rawPoints: 0, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 1980 },
+    shopData: { asin: "B0DM249793", janCode: null, price: 1980, points: 0, rawPoints: 0, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 1980, monthlyBought: { count: 100, text: "過去1か月で100点以上購入" } },
     amazon: { ...NETGEAR_AMAZON, asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー", janCode: "4900000000030", amazonPrice: 3280, payout: 2518, referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, totalFees: 762, hasVariations: false },
   },
   // Amazon価格を取れなかった（手で価格を入れると利益が出る）
