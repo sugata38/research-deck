@@ -323,7 +323,10 @@ class YahooProvider extends BaseProvider {
   }
 
   /**
-   * クーポンの抽出（%割引にも対応）
+   * クーポンの抽出（%割引・値引き上限・初回/アプリ限定クーポンの除外に対応）
+   * Yahoo!ショッピングでは、商品価格の近くに「50%OFFクーポン」のような要約表示があり、
+   * 少し離れた詳細カードに「お買い物が初めての方へ アプリ限定」「値引き上限500円」などの条件が書かれる。
+   * そのため 2 段階でスキャンし、詳細カード側の条件・上限を要約表示側にも反映する。
    */
   extractCoupon(currentPrice = 0) {
     const couponSelectors = [
@@ -334,41 +337,160 @@ class YahooProvider extends BaseProvider {
       "[class*='coupon' i]"
     ];
 
-    const couponValues = [];
-
+    const matchedElements = new Set();
     for (const selector of couponSelectors) {
       try {
         const elements = this.doc.querySelectorAll(selector);
         for (const el of elements) {
-          // ヘッダー、フッター、ナビゲーション、メニュー、サイドバー等の共通・広告エリアにあるものは除外
+          // ヘッダー、フッター、ナビゲーション、メニュー、おすすめ等の共通・広告エリアにあるものは除外
           if (el.closest(YahooProvider.EXCLUDED_AREA_SELECTOR) || el.closest("[class*='header' i], [class*='footer' i], [class*='menu' i]")) {
             continue;
           }
-
-          const text = el.textContent.replace(/[,、]/g, "");
-          const minLimit = this.extractMinPurchaseLimit(text);
-          if (minLimit > 0 && currentPrice > 0 && currentPrice < minLimit) continue;
-
-          // 1. 円引きクーポンの判定 (例: 500円OFF, 500円引き)
-          const yenMatches = text.matchAll(/(\d+)\s*円\s*(?:OFF|off|オフ|引|クーポン|割引)/g);
-          for (const match of yenMatches) {
-            couponValues.push(parseInt(match[1], 10));
-          }
-
-          // 2. %引きクーポンの判定 (例: 5%OFF, 10%引き)
-          const percentMatches = text.matchAll(/(\d+)\s*%\s*(?:OFF|off|オフ|引|クーポン|割引)/g);
-          for (const match of percentMatches) {
-            const pct = parseInt(match[1], 10);
-            if (pct > 0 && pct <= 100 && currentPrice > 0) {
-              const discount = Math.floor(currentPrice * (pct / 100));
-              couponValues.push(discount);
-            }
-          }
+          matchedElements.add(el);
         }
       } catch (e) {}
     }
 
+    const YEN_PATTERN = /(\d+)\s*円\s*(?:OFF|off|オフ|引|クーポン|割引)/g;
+    const PERCENT_PATTERN = /(\d+)\s*%\s*(?:OFF|off|オフ|引|クーポン|割引)/g;
+
+    const getDiscountTokens = (text) => {
+      const clean = (text || "").replace(/[,、]/g, "");
+      const tokens = new Set();
+      for (const m of clean.matchAll(PERCENT_PATTERN)) tokens.add(`p:${m[1]}`);
+      for (const m of clean.matchAll(YEN_PATTERN)) tokens.add(`y:${m[1]}`);
+      return tokens;
+    };
+
+    // 要素自身と、兄弟要素に条件（「値引き上限500円」「初めての方へ」等）が置かれている場合の親カード文脈をまとめる
+    const getCouponContextText = (el) => {
+      let target = el;
+      const baseTokens = getDiscountTokens(el.textContent || "");
+      let parent = el.parentElement;
+      for (let depth = 0; depth < 2 && parent; depth++) {
+        if (parent.matches(YahooProvider.EXCLUDED_AREA_SELECTOR)) break;
+        const pText = (parent.textContent || "").replace(/\s+/g, " ").trim();
+        // 複数クーポンや商品情報全体を含む巨大コンテナは参照しない
+        if (pText.length > 220) break;
+        // 親要素に別の金額・別パーセントのクーポンが混ざる場合は、複数クーポン一覧の枠なので遡らない
+        const parentTokens = getDiscountTokens(pText);
+        if (baseTokens.size > 0 && parentTokens.size > baseTokens.size) break;
+        if (this.extractMaxDiscountLimit(pText) > 0 || this.isRestrictedCouponText(pText) || this.extractMinPurchaseLimit(pText) > 0) {
+          target = parent;
+        }
+        parent = parent.parentElement;
+      }
+      return (target.textContent || "").replace(/[,、]/g, "");
+    };
+
+    // --- パス 1: 詳細カード側から、各 % / 円クーポンの制限（初回・アプリ限定）と値引き上限・最低購入額を収集 ---
+    const restrictedPercents = new Set();
+    const restrictedYens = new Set();
+    const percentMaxLimits = new Map();
+    const percentMinLimits = new Map();
+    const yenMinLimits = new Map();
+
+    const candidates = [];
+    for (const el of matchedElements) {
+      const rawText = (el.textContent || "").replace(/[,、]/g, "");
+      const contextText = getCouponContextText(el);
+      candidates.push({ rawText, contextText });
+
+      // 巨大コンテナや複数クーポンを束ねた一覧枠は他クーポンを巻き込む恐れがあるため条件収集から除外
+      if (contextText.length > 250 || getDiscountTokens(contextText).size > 1) continue;
+
+      const isRestricted = this.isRestrictedCouponText(contextText);
+      const maxLimit = this.extractMaxDiscountLimit(contextText);
+      const minLimit = this.extractMinPurchaseLimit(contextText);
+
+      for (const match of contextText.matchAll(PERCENT_PATTERN)) {
+        const pct = parseInt(match[1], 10);
+        if (pct <= 0 || pct > 100) continue;
+        if (isRestricted) restrictedPercents.add(pct);
+        if (maxLimit > 0) {
+          const prev = percentMaxLimits.get(pct);
+          percentMaxLimits.set(pct, prev ? Math.min(prev, maxLimit) : maxLimit);
+        }
+        if (minLimit > 0) {
+          const prev = percentMinLimits.get(pct);
+          percentMinLimits.set(pct, prev ? Math.max(prev, minLimit) : minLimit);
+        }
+      }
+
+      for (const match of contextText.matchAll(YEN_PATTERN)) {
+        const yen = parseInt(match[1], 10);
+        if (yen <= 0) continue;
+        if (isRestricted) restrictedYens.add(yen);
+        if (minLimit > 0) {
+          const prev = yenMinLimits.get(yen);
+          yenMinLimits.set(yen, prev ? Math.max(prev, minLimit) : minLimit);
+        }
+      }
+    }
+
+    // --- パス 2: 収集した制限・上限を踏まえて有効なクーポン割引額を算出 ---
+    const couponValues = [];
+    for (const { rawText, contextText } of candidates) {
+      if (this.isRestrictedCouponText(contextText)) continue;
+
+      const localMinLimit = this.extractMinPurchaseLimit(contextText);
+      const localMaxLimit = this.extractMaxDiscountLimit(contextText);
+
+      // 1. 円引きクーポンの判定 (例: 500円OFF, 500円引き)
+      for (const match of rawText.matchAll(YEN_PATTERN)) {
+        const yen = parseInt(match[1], 10);
+        if (yen <= 0 || restrictedYens.has(yen)) continue;
+        const minLimit = Math.max(localMinLimit, yenMinLimits.get(yen) || 0);
+        if (minLimit > 0 && currentPrice > 0 && currentPrice < minLimit) continue;
+        couponValues.push(yen);
+      }
+
+      // 2. %引きクーポンの判定 (例: 5%OFF, 10%引き。値引き上限があれば上限でキャップ)
+      for (const match of rawText.matchAll(PERCENT_PATTERN)) {
+        const pct = parseInt(match[1], 10);
+        if (pct <= 0 || pct > 100 || currentPrice <= 0) continue;
+        if (restrictedPercents.has(pct)) continue;
+        const minLimit = Math.max(localMinLimit, percentMinLimits.get(pct) || 0);
+        if (minLimit > 0 && currentPrice < minLimit) continue;
+
+        let discount = Math.floor(currentPrice * (pct / 100));
+        const sharedMax = percentMaxLimits.get(pct) || 0;
+        const cap = (localMaxLimit > 0 && sharedMax > 0)
+          ? Math.min(localMaxLimit, sharedMax)
+          : (localMaxLimit || sharedMax);
+        if (cap > 0) {
+          discount = Math.min(discount, cap);
+        }
+        couponValues.push(discount);
+      }
+    }
+
     return couponValues.length > 0 ? Math.max(...couponValues) : 0;
+  }
+
+  /**
+   * 値引き上限額の抽出（例: 「値引き上限500円」「割引上限1,000円」「最大500円OFF」「上限1万円」）
+   */
+  extractMaxDiscountLimit(text) {
+    if (!text) return 0;
+    const cleanText = text.replace(/[,、]/g, "");
+    const yenMatch = cleanText.match(/(?:値引き|割引|利用)?上限\s*[:：]?\s*(\d+)\s*円/)
+      || cleanText.match(/最大\s*(\d+)\s*円\s*(?:OFF|off|オフ|引|割引|まで)/);
+    if (yenMatch) return parseInt(yenMatch[1], 10);
+
+    const manYenMatch = cleanText.match(/(?:値引き|割引|利用)?上限\s*[:：]?\s*(\d+(?:\.\d+)?)\s*万円/)
+      || cleanText.match(/最大\s*(\d+(?:\.\d+)?)\s*万円\s*(?:OFF|off|オフ|引|割引|まで)/);
+    if (manYenMatch) return Math.floor(parseFloat(manYenMatch[1]) * 10000);
+
+    return 0;
+  }
+
+  /**
+   * 通常のブラウザ仕入れでは使えない初回限定・アプリ限定クーポンかどうかを判定
+   */
+  isRestrictedCouponText(text) {
+    if (!text) return false;
+    return /お買い物が初めての方|初めてのお買い物|初回購入限定|初回限定|アプリ限定|アプリでの購入限定/.test(text);
   }
 
   /**
