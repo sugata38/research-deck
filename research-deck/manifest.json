@@ -63,7 +63,8 @@
   ],
   "optional_host_permissions": [
     "https://api.keepa.com/*",
-    "https://www.netsea.jp/*"
+    "https://www.netsea.jp/*",
+    "https://www.superdelivery.com/*"
   ],
   "side_panel": {
     "default_path": "sidepanel.html"

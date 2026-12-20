@@ -6,6 +6,7 @@ const RAKUTEN_SITE = { siteName: "楽天市場", pointsName: "獲得ポイント
 const YAHOO_SITE = { siteName: "Yahoo!ショッピング", pointsName: "PayPayポイント等", extraPointName: "追加ポイント", extraPointRateDefault: 0, dotClass: "rd-dot-yahoo" };
 const AMAZON_SITE = { siteName: "Amazon.co.jp", pointsName: "還元ポイント", extraPointName: "その他還元", extraPointRateDefault: 0, dotClass: "rd-dot-market" };
 const NETSEA_SITE = { siteName: "NETSEA", mode: "wholesale", pointsName: "ポイント", extraPointName: "追加ポイント", extraPointRateDefault: 0, dotClass: "rd-dot-wholesale" };
+const SUPERDELIVERY_SITE = { siteName: "スーパーデリバリー", mode: "wholesale", pointsName: "ポイント", extraPointName: "追加ポイント", extraPointRateDefault: 0, dotClass: "rd-dot-wholesale" };
 
 const NETGEAR_AMAZON = {
   asin: "B08QRJVQ6N", title: "ネットギア NETGEAR ギガビット8ポート アンマネージスイッチ GS308EP PoE+ 対応 62W",
@@ -250,6 +251,71 @@ const SCENARIOS = {
       },
     },
   },
+  // スーパーデリバリー（卸・食品8%・キャンペーン割引・10点ロット）
+  sd_food: {
+    site: SUPERDELIVERY_SITE, pageTitle: "※黒胡麻いわしせんべい 55g",
+    shopData: {
+      mode: "wholesale", title: "※黒胡麻いわしせんべい 55g", janCode: "4946842700219",
+      price: 209, wholesalePrice: 209, taxRate: 8, packSize: 1, shippingPerUnit: 30,
+      setQuantity: 10, setPriceExTax: 2090, setPriceIncTax: null, stockStatus: "in_stock", stockText: "在庫あり",
+      priceHidden: false, selectedVariantIndex: 0,
+      variants: [{ id: "S1", label: "10袋セット", janCode: "4946842700219", unitPriceExTax: 209, setQuantity: 10, setPriceExTax: 2090, setPriceIncTax: null, taxRate: 8, stockStatus: "in_stock", stockText: "在庫あり" }],
+    },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B00SD000001", title: "見本 黒胡麻いわしせんべい 55g", categoryName: "食品・飲料・お酒", janCode: "4946842700219",
+      amazonPrice: 780, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 780, fbmLowestPrice: 820,
+      payout: 392, referralFee: 68, fbaFulfillmentFee: 310, monthlyStorageFee: 10, totalFees: 388, monthlyStorageFeeDetails: null,
+      numberOfNewOffers: 5, salesRank: 5400, estimatedMonthlySales: 140, salesEstimateConfidence: "中位", hasVariations: false,
+    },
+  },
+  // スーパーデリバリー（卸・複数バリエーション・ロット違い・SOLD OUT 混在）
+  sd_variants: {
+    site: SUPERDELIVERY_SITE, pageTitle: "見本 2WAY ボディバッグ スクエア",
+    shopData: {
+      mode: "wholesale", title: "見本 2WAY ボディバッグ スクエア", janCode: "4573634922735",
+      price: 1485, wholesalePrice: 1485, taxRate: 10, packSize: 1, shippingPerUnit: 50,
+      setQuantity: 5, setPriceExTax: 7425, setPriceIncTax: null, stockStatus: "in_stock", stockText: "在庫あり",
+      priceHidden: false, selectedVariantIndex: 1,
+      variants: [
+        { id: "S1", label: "グレー(1点)", janCode: "4573634922735", unitPriceExTax: 1650, setQuantity: 1, setPriceExTax: 1650, setPriceIncTax: null, taxRate: 10, stockStatus: "out_of_stock", stockText: "SOLD OUT" },
+        { id: "S2", label: "ブラック(5点セット)", janCode: "4573634922735", unitPriceExTax: 1485, setQuantity: 5, setPriceExTax: 7425, setPriceIncTax: null, taxRate: 10, stockStatus: "in_stock", stockText: "在庫あり" },
+        { id: "S3", label: "ネイビー(1点)", janCode: "4901755678963", unitPriceExTax: 1650, setQuantity: 1, setPriceExTax: 1650, setPriceIncTax: null, taxRate: 10, stockStatus: "in_stock", stockText: "在庫あり" },
+      ],
+    },
+    amazonByJan: {
+      "4573634922735": {
+        ...NETGEAR_AMAZON, asin: "B00SD000002", title: "見本 2WAY ボディバッグ ブラック", categoryName: "ファッション", janCode: "4573634922735",
+        amazonPrice: 3300, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 3300, fbmLowestPrice: 3480,
+        payout: 2334, referralFee: 495, fbaFulfillmentFee: 455, monthlyStorageFee: 16, totalFees: 966, monthlyStorageFeeDetails: null,
+        numberOfNewOffers: 4, salesRank: 6200, estimatedMonthlySales: 90, salesEstimateConfidence: "中位", hasVariations: true,
+      },
+      "4901755678963": {
+        ...NETGEAR_AMAZON, asin: "B00SD000003", title: "見本 2WAY ボディバッグ ネイビー", categoryName: "ファッション", janCode: "4901755678963",
+        amazonPrice: 3480, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 3480, fbmLowestPrice: 3680,
+        payout: 2487, referralFee: 522, fbaFulfillmentFee: 455, monthlyStorageFee: 16, totalFees: 993, monthlyStorageFeeDetails: null,
+        numberOfNewOffers: 2, salesRank: 9800, estimatedMonthlySales: 55, salesEstimateConfidence: "中位", hasVariations: true,
+      },
+    },
+  },
+  // スーパーデリバリー（取引申請前・卸価格非公開・JANあり）
+  sd_hidden: {
+    site: SUPERDELIVERY_SITE, pageTitle: "見本 輸入フレグランスバー 85g",
+    shopData: {
+      mode: "wholesale", title: "見本 輸入フレグランスバー 85g", janCode: "0012044030042",
+      price: 0, wholesalePrice: 0, taxRate: 10, packSize: 1, shippingPerUnit: 0,
+      setQuantity: 12, setPriceExTax: 0, setPriceIncTax: null, stockStatus: "in_stock", stockText: "在庫あり",
+      priceHidden: true, selectedVariantIndex: 0,
+      variants: [
+        { id: "S1", label: "12個セット", janCode: "0012044030042", unitPriceExTax: 0, setQuantity: 12, setPriceExTax: 0, setPriceIncTax: null, taxRate: 10, stockStatus: "in_stock", stockText: "在庫あり" },
+      ],
+    },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B00SD000004", title: "見本 輸入フレグランスバー 85g", categoryName: "ビューティー", janCode: "0012044030042",
+      amazonPrice: 1180, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 1180, fbmLowestPrice: 1280,
+      payout: 650, referralFee: 118, fbaFulfillmentFee: 400, monthlyStorageFee: 12, totalFees: 530, monthlyStorageFeeDetails: null,
+      numberOfNewOffers: 7, salesRank: 3400, estimatedMonthlySales: 160, salesEstimateConfidence: "中位", hasVariations: false,
+    },
+  },
   // 商品ページではない
   empty: null,
 };
@@ -268,6 +334,7 @@ const SCENARIOS = {
   const grantedOrigins = new Set();
   if (keepaConnected) grantedOrigins.add("https://api.keepa.com/*");
   if (params.get("netsea") === "1") grantedOrigins.add("https://www.netsea.jp/*");
+  if (params.get("superdelivery") === "1") grantedOrigins.add("https://www.superdelivery.com/*");
 
   const hasAllOrigins = (origins = []) => origins.length > 0 && origins.every((o) => grantedOrigins.has(o));
 

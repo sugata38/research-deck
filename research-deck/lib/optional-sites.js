@@ -22,6 +22,21 @@ const OPTIONAL_SITES = [
       "content.js",
     ],
   },
+  {
+    id: "superdelivery",
+    scriptId: "rd-site-superdelivery",
+    name: "スーパーデリバリー（SUPER DELIVERY）",
+    category: "BtoB 卸サイト",
+    domainLabel: "www.superdelivery.com",
+    description: "商品ページの税抜卸単価・消費税（10%/8%・軽減税率判定）・セット点数・複数バリエーションの JAN を読み取り、卸専用の仕入れ条件で利益を計算します。",
+    origins: ["https://www.superdelivery.com/*"],
+    matches: ["https://www.superdelivery.com/p/r/pd_p/*"],
+    js: [
+      "providers/base_provider.js",
+      "providers/superdelivery_provider.js",
+      "content.js",
+    ],
+  },
 ];
 
 // Node.js 等の単体テスト環境からも読み込めるようにエクスポート

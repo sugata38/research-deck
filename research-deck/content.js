@@ -29,6 +29,8 @@ function initProvider() {
     provider = new AmazonProvider(document);
   } else if (hostname === "www.netsea.jp" && typeof NetseaProvider !== "undefined") {
     provider = new NetseaProvider(document);
+  } else if (hostname === "www.superdelivery.com" && typeof SuperdeliveryProvider !== "undefined") {
+    provider = new SuperdeliveryProvider(document);
   } else {
     provider = new BaseProvider(document); // 動作しないダミー
   }
@@ -70,6 +72,11 @@ function isDetailPage() {
   if (hostname === "www.netsea.jp") {
     const pathParts = path.split("/").filter((p) => p);
     return pathParts.length >= 3 && pathParts[0] === "shop";
+  }
+
+  // スーパーデリバリーの商品詳細ページは /p/r/pd_p/<商品ID>/ の構造
+  if (hostname === "www.superdelivery.com") {
+    return /^\/p\/r\/pd_p\/\d+(?:\/|$)/.test(path);
   }
 
   return false;

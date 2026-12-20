@@ -381,7 +381,7 @@ function renderEmpty(message) {
   setupSettingsButton();
 }
 
-const EMPTY_MESSAGE = `楽天市場・楽天ブックス・楽天ビック・Yahoo!ショッピング・LOHACO・Amazon.co.jp の商品ページを開くと、ここに計算結果が出ます。<br><br>NETSEA などの追加対応サイトは、右上の設定画面から使うサイトを有効にしてご利用ください。<br><br>商品ページを開いているのに出ないときは、そのページを読み込み直してください。`;
+const EMPTY_MESSAGE = `楽天市場・楽天ブックス・楽天ビック・Yahoo!ショッピング・LOHACO・Amazon.co.jp の商品ページを開くと、ここに計算結果が出ます。<br><br>NETSEA・スーパーデリバリーなどの追加対応サイトは、右上の設定画面から使うサイトを有効にしてご利用ください。<br><br>商品ページを開いているのに出ないときは、そのページを読み込み直してください。`;
 
 // たためる帯の開き具合（chrome.storage.local の rd_fold に置き、次に開いたときも同じにする）
 let foldState = { fees: true, details: false };

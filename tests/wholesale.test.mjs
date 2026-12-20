@@ -16,6 +16,7 @@ const EXT_DIR = path.join(ROOT, "research-deck");
 
 const { OPTIONAL_SITES } = require(path.join(EXT_DIR, "lib/optional-sites.js"));
 const { NetseaProvider } = require(path.join(EXT_DIR, "providers/netsea_provider.js"));
+const { SuperdeliveryProvider } = require(path.join(EXT_DIR, "providers/superdelivery_provider.js"));
 
 // sidepanel.js から calculateWholesaleCost 関数を抜き出して評価する
 function loadCalculateWholesaleCost() {
@@ -135,4 +136,77 @@ test("NetseaProvider: 初期バリエーション選択の優先順位（在庫�
     ]),
     1
   );
+});
+
+test("SuperdeliveryProvider: JAN抽出（13桁/8桁/12桁UPC-A補完・不正桁/不正チェックデジット除外）", () => {
+  const p = new SuperdeliveryProvider({});
+  // 標準 13桁 JAN
+  assert.equal(p.extractJanFromText("JAN：4573634922735"), "4573634922735");
+  assert.equal(p.extractJanFromText("JAN: 4901755678963"), "4901755678963");
+  // 12桁 UPC-A は国際規格の EAN-13（先頭0付加）として採用
+  assert.equal(p.extractJanFromText("JAN：012044030042"), "0012044030042");
+  // 先頭0落ちの 11桁やチェックデジット不正は誤照合防止のため除外
+  assert.equal(p.extractJanFromText("JAN：12044030042"), null);
+  assert.equal(p.extractJanFromText("JAN：4573634922730"), null);
+  assert.equal(p.extractJanFromText("JAN：-"), null);
+});
+
+test("SuperdeliveryProvider: 数量・在庫ステータス・初期バリエーション選択", () => {
+  const p = new SuperdeliveryProvider({});
+  assert.equal(p.parseSetQuantity("1セット（15点）", "15"), 15);
+  assert.equal(p.parseSetQuantity("1セット（5点）", null), 5);
+  assert.equal(p.parseSetQuantity("12点", ""), 12);
+  assert.equal(p.parseSetQuantity("", null), 1);
+
+  assert.deepEqual(p.parseStockStatus({ textContent: "SOLD OUT 再入荷通知" }, "0"), {
+    stockStatus: "out_of_stock",
+    stockText: "SOLD OUT",
+  });
+  assert.deepEqual(p.parseStockStatus({ textContent: "" }, "394"), {
+    stockStatus: "in_stock",
+    stockText: "在庫あり",
+  });
+  assert.deepEqual(p.parseStockStatus({ textContent: "在庫有り" }, null), {
+    stockStatus: "in_stock",
+    stockText: "在庫あり",
+  });
+  assert.deepEqual(p.parseStockStatus({ textContent: "残りわずか" }, "2"), {
+    stockStatus: "low_stock",
+    stockText: "残りわずか",
+  });
+
+  // 在庫あり×JAN → JAN → 在庫あり → 先頭
+  assert.equal(
+    p.pickDefaultVariantIndex([
+      { stockStatus: "out_of_stock", janCode: "4573634922735" },
+      { stockStatus: "in_stock", janCode: null },
+      { stockStatus: "in_stock", janCode: "4901755678963" },
+    ]),
+    2
+  );
+});
+
+test("SuperdeliveryProvider: content.js の商品詳細ページ URL 判定", () => {
+  const src = fs.readFileSync(path.join(EXT_DIR, "content.js"), "utf8");
+  const match = src.match(/function isDetailPage\(\)[\s\S]*?\n\}/);
+  assert.ok(match, "content.js に isDetailPage が見つかりません");
+
+  const checkUrl = (urlStr) => {
+    const u = new URL(urlStr);
+    const ctx = { window: { location: { hostname: u.hostname, pathname: u.pathname } } };
+    vm.runInNewContext(`${match[0]}\nthis.result = isDetailPage();`, ctx);
+    return ctx.result;
+  };
+
+  // スーパーデリバリー詳細ページ
+  assert.equal(checkUrl("https://www.superdelivery.com/p/r/pd_p/11400932/"), true);
+  assert.equal(checkUrl("https://www.superdelivery.com/p/r/pd_p/14329786"), true);
+  // 一覧・検索・ホーム・サプライヤーページ・取引申請は対象外
+  assert.equal(checkUrl("https://www.superdelivery.com/p/index.do"), false);
+  assert.equal(checkUrl("https://www.superdelivery.com/p/do/psl/2900/"), false);
+  assert.equal(checkUrl("https://www.superdelivery.com/p/do/dpsl/23919/"), false);
+  assert.equal(checkUrl("https://www.superdelivery.com/p/do/apply?code=1004236"), false);
+  // NETSEA の既存判定が壊れていないことも併せて確認
+  assert.equal(checkUrl("https://www.netsea.jp/shop/12345/item001"), true);
+  assert.equal(checkUrl("https://www.netsea.jp/shop/12345/"), false);
 });

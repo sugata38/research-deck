@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <title>SuperdeliveryProvider DOM 抽出テスト（実ページHTMLスニペット）</title>
+  <style>
+    body { font-family: "Hiragino Sans", sans-serif; font-size: 13px; padding: 16px; }
+    .ok { color: #1c7c36; font-weight: 700; }
+    .ng { color: #c62828; font-weight: 700; }
+    table { border-collapse: collapse; margin-top: 12px; }
+    th, td { border: 1px solid #ccc; padding: 6px 10px; text-align: left; }
+  </style>
+</head>
+<body>
+  <h1>SuperdeliveryProvider 実ページ DOM 抽出テスト</h1>
+  <p id="summary">テスト中…</p>
+  <table id="result">
+    <tr><th>テストケース</th><th>結果</th><th>詳細</th></tr>
+  </table>
+  <script src="../../research-deck/providers/base_provider.js"></script>
+  <script src="../../research-deck/providers/superdelivery_provider.js"></script>
+  <script>
+    const parser = new DOMParser();
+    const parseHtml = (html) => parser.parseFromString(html, "text/html");
+
+    const CASES = [
+      {
+        name: "1. 単品・ロット15点・10%・オープンプライス（11400932 実ページ構造）",
+        html: `<!DOCTYPE html><html><head><title>NEWクレラップ レギュラー 50mの商品ページ｜卸・仕入れサイト【スーパーデリバリー】</title></head><body>
+          <div class="co-pankuzu-list"><a href="/">スーパーデリバリーTOP</a><a href="/p/do/psl/">全てのジャンル</a><a href="/p/do/psl/2000/">生活雑貨</a></div>
+          <div id="jsp-tiles-productdetail-c"><div id="product-detail-wrap">
+            <div class="product-text-box">
+              <div class="product-name-wrap"><h1 class="product-name"><span class="co-vmiddle"></span> NEWクレラップ レギュラー 50m</h1></div>
+              <div class="co-fs12 co-clf reduce-tax"><span class="co-pc-only">SD品番：11400932</span></div>
+            </div>
+            <div class="product-information-box"><div class="info-list-wrap"><form id="addCartItemForm"><table class="set-list"><tbody>
+              <tr class="ts-tr02 product-set-row" data-product-set-code="1" data-stock="50" data-quantity-per-lot="15" data-dealer-product-code="4901422153502" data-stock-connecting="true">
+                <td rowspan="3">S1</td>
+                <td rowspan="3" class="td-set-detail"><div>1ケース（15本）<div class="co-mt3 co-pc-only">（4901422153502）</div><div class="co-fcgray td-jan">JAN：4901422153502</div></div></td>
+                <td class="maker-product-price"><span>参考上代</span></td>
+                <td class="td-price01">オープンプライス</td>
+                <td rowspan="3" class="td-quantities"><input type="text" class="quantity-input" value="0"></td>
+              </tr>
+              <tr class="co-pc-only">
+                <td class="maker-wholesale-price">卸単価</td>
+                <td class="td-price02"><span class="price-unit">¥</span>486</td>
+              </tr>
+              <tr class="co-pc-only">
+                <td class="set-num">1セット<span class="text-newline">（15点）</span></td>
+                <td class="maker-wholesale-set-price"><span class="price-unit">¥</span>7,290</td>
+              </tr>
+            </tbody></table></form></div></div>
+          </div></div>
+        </body></html>`,
+        check(d) {
+          return d.mode === "wholesale"
+            && d.title === "NEWクレラップ レギュラー 50m"
+            && d.janCode === "4901422153502"
+            && d.wholesalePrice === 486
+            && d.taxRate === 10
+            && d.setQuantity === 15
+            && d.setPriceExTax === 7290
+            && d.setPriceIncTax === null
+            && d.stockStatus === "in_stock"
+            && d.priceHidden === false
+            && d.variants.length === 1;
+        },
+      },
+      {
+        name: "2. キャンペーン割引（.cmp-price優先）・SOLD OUT（13385294 実ページ構造）",
+        html: `<!DOCTYPE html><html><body>
+          <div id="product-detail-wrap">
+            <div class="product-text-box">
+              <div class="product-name-wrap"><h1 class="product-name"><span class="co-vmiddle"></span>紙コップ 二重断熱カップ 12オンス(400ml)</h1></div>
+              <div class="co-fs12 co-clf reduce-tax"><span class="co-pc-only">SD品番：13385294</span></div>
+            </div>
+            <table class="set-list"><tbody>
+              <tr class="ts-tr02 product-set-row" data-product-set-code="1" data-stock="0" data-quantity-per-lot="1" data-dealer-product-code="4533128" data-stock-connecting="false">
+                <td rowspan="3">S1</td>
+                <td rowspan="3" class="td-set-detail"><div>×1<div class="co-mt3 co-pc-only">（4533128）</div><div class="co-fcgray td-jan">JAN：4901755678963</div></div></td>
+                <td class="maker-product-price"><span>参考上代</span></td>
+                <td class="td-price01">オープンプライス</td>
+                <td rowspan="3" class="td-quantities"><span class="product-num-alert ts-arrival">SOLD&nbsp;OUT</span><a class="add-alertSet-action"><p>再入荷通知</p></a></td>
+              </tr>
+              <tr class="co-pc-only">
+                <td class="maker-wholesale-price">卸単価</td>
+                <td class="td-price02"><p class="list-price"><span class="price-unit">¥</span>625</p><p class="cmp-price"><span class="price-unit">¥</span>457</p></td>
+              </tr>
+              <tr class="co-pc-only">
+                <td class="set-num">1セット<span class="text-newline">（1点）</span></td>
+                <td class="maker-wholesale-set-price"><span class="cmp-price"><span class="price-unit">¥</span>457</span></td>
+              </tr>
+            </tbody></table>
+          </div>
+        </body></html>`,
+        check(d) {
+          return d.janCode === "4901755678963"
+            && d.wholesalePrice === 457
+            && d.setPriceExTax === 457
+            && d.taxRate === 10
+            && d.stockStatus === "out_of_stock"
+            && d.stockText === "SOLD OUT"
+            && d.priceHidden === false;
+        },
+      },
+      {
+        name: "3. 複数バリエーション・ロット違い・品切れスキップ・おすすめ欄除外（14329786 実ページ構造）",
+        html: `<!DOCTYPE html><html><body>
+          <div id="product-detail-wrap">
+            <div class="product-text-box">
+              <div class="product-name-wrap"><h1 class="product-name"><span class="co-vmiddle"></span>ボディバッグ ショルダー 2WAY</h1></div>
+              <div class="co-fs12 co-clf reduce-tax"><span class="co-pc-only">SD品番：14329786</span></div>
+            </div>
+            <table class="set-list"><tbody>
+              <tr class="ts-tr02 product-set-row" data-product-set-code="1" data-stock="0" data-quantity-per-lot="1" data-dealer-product-code="810097-00">
+                <td rowspan="3">S1</td>
+                <td rowspan="3" class="td-set-detail"><div>グレー(1点)<div class="co-mt3 co-pc-only">（810097-00）</div><div class="co-fcgray td-jan">JAN：4573634922735</div></div></td>
+                <td class="maker-product-price"><span>参考上代</span></td>
+                <td class="td-price01"><span class="price-unit">¥</span>3,300</td>
+                <td rowspan="3" class="td-quantities"><span class="product-num-alert ts-arrival">SOLD OUT</span></td>
+              </tr>
+              <tr class="co-pc-only"><td class="maker-wholesale-price">卸単価（50%）</td><td class="td-price02"><span class="price-unit">¥</span>1,650</td></tr>
+              <tr class="co-pc-only"><td class="set-num">1セット（1点）</td><td class="maker-wholesale-set-price"><span class="price-unit">¥</span>1,650</td></tr>
+
+              <tr class="ts-tr02 product-set-row" data-product-set-code="2" data-stock="394" data-quantity-per-lot="5" data-dealer-product-code="810097-01">
+                <td rowspan="3">S2</td>
+                <td rowspan="3" class="td-set-detail"><div>ブラック(5点セット)<div class="co-mt3 co-pc-only">（810097-01）</div><div class="co-fcgray td-jan">JAN：4573634922735</div></div></td>
+                <td class="maker-product-price"><span>参考上代</span></td>
+                <td class="td-price01"><span class="price-unit">¥</span>3,300</td>
+                <td rowspan="3" class="td-quantities"><input type="text" class="quantity-input" value="0"></td>
+              </tr>
+              <tr class="co-pc-only"><td class="maker-wholesale-price">卸単価<span class="text-newline">（45%）</span></td><td class="td-price02"><span class="price-unit">¥</span>1,485</td></tr>
+              <tr class="co-pc-only"><td class="set-num">1セット<span class="text-newline">（5点）</span></td><td class="maker-wholesale-set-price"><span class="price-unit">¥</span>7,425</td></tr>
+            </tbody></table>
+          </div>
+          <div id="recommendBox"><table class="set-list"><tbody>
+            <tr class="ts-tr02 product-set-row" data-stock="10" data-quantity-per-lot="1">
+              <td rowspan="3">FAKE</td><td rowspan="3" class="td-set-detail"><div>偽物<div class="td-jan">JAN：4901301018755</div></div></td>
+              <td></td><td></td><td rowspan="3" class="td-quantities">在庫あり</td>
+            </tr>
+            <tr><td></td><td class="td-price02">¥999</td></tr>
+            <tr><td></td><td class="maker-wholesale-set-price">¥999</td></tr>
+          </tbody></table></div>
+        </body></html>`,
+        check(d) {
+          return d.variants.length === 2
+            && d.selectedVariantIndex === 1
+            && d.variants[0].stockStatus === "out_of_stock"
+            && d.variants[1].label === "ブラック(5点セット)"
+            && d.variants[1].mpn === "810097-01"
+            && d.variants[1].msrpExTax === 3300
+            && d.wholesalePrice === 1485
+            && d.setQuantity === 5
+            && d.setPriceExTax === 7425
+            && d.janCode === "4573634922735";
+        },
+      },
+      {
+        name: "4. 食品・軽減税率8%（div.reduce-tax 明示判定）＋キャンペーン割引（12977480 実ページ構造）",
+        html: `<!DOCTYPE html><html><body>
+          <div class="co-pankuzu-list"><a href="/">スーパーデリバリーTOP</a><a href="/p/do/psl/">全てのジャンル</a><a href="/p/do/psl/2900/">食品・菓子・飲料・酒</a><a href="/p/do/psl/5972/">菓子</a></div>
+          <div id="product-detail-wrap">
+            <div class="product-text-box">
+              <div class="product-name-wrap">
+                <div class="product-wrap"><div class="campaign-info"><span class="cp-info-area">期間限定割引5%OFF</span></div></div>
+                <h1 class="product-name"><span class="co-vmiddle"></span>※黒胡麻いわしせんべい 55g</h1>
+              </div>
+              <div class="co-fs12 co-clf reduce-tax">
+                <span class="co-tar co-fr">（軽減税率対象商品）</span>
+                <span class="co-pc-only">SD品番：12977480</span>
+              </div>
+            </div>
+            <table class="set-list"><tbody>
+              <tr class="ts-tr02 product-set-row" data-product-set-code="1" data-stock="120" data-quantity-per-lot="10" data-dealer-product-code="KURO-55">
+                <td rowspan="3">S1</td>
+                <td rowspan="3" class="td-set-detail"><div>10袋セット<div class="co-mt3 co-pc-only">（KURO-55）</div><div class="co-fcgray td-jan">JAN：4946842700219</div></div></td>
+                <td class="maker-product-price"><span>参考上代</span></td>
+                <td class="td-price01"><span class="price-unit">¥</span>350</td>
+                <td rowspan="3" class="td-quantities"><input type="text" class="quantity-input" value="0"></td>
+              </tr>
+              <tr class="co-pc-only"><td class="maker-wholesale-price">卸単価</td><td class="td-price02"><p class="list-price">¥220</p><p class="cmp-price">¥209</p></td></tr>
+              <tr class="co-pc-only"><td class="set-num">1セット（10点）</td><td class="maker-wholesale-set-price"><span class="cmp-price">¥2,090</span></td></tr>
+            </tbody></table>
+          </div>
+        </body></html>`,
+        check(d) {
+          return d.title === "※黒胡麻いわしせんべい 55g"
+            && d.taxRate === 8
+            && d.wholesalePrice === 209
+            && d.setQuantity === 10
+            && d.setPriceExTax === 2090
+            && d.janCode === "4946842700219"
+            && d.priceHidden === false;
+        },
+      },
+      {
+        name: "5. 酒類カテゴリ（食品・菓子・飲料・酒 配下でも reduce-tax に軽減税率表示なし → 10%）",
+        html: `<!DOCTYPE html><html><body>
+          <div class="co-pankuzu-list"><a href="/">スーパーデリバリーTOP</a><a href="/p/do/psl/">全てのジャンル</a><a href="/p/do/psl/2900/">食品・菓子・飲料・酒</a><a href="/p/do/psl/6001/">お酒・ワイン</a></div>
+          <div id="product-detail-wrap">
+            <div class="product-text-box">
+              <div class="product-name-wrap"><h1 class="product-name">クラフトビール 350ml</h1></div>
+              <div class="co-fs12 co-clf reduce-tax"><span class="co-pc-only">SD品番：99999999</span></div>
+            </div>
+            <table class="set-list"><tbody>
+              <tr class="ts-tr02 product-set-row" data-product-set-code="1" data-stock="20" data-quantity-per-lot="24">
+                <td rowspan="3">S1</td>
+                <td rowspan="3" class="td-set-detail"><div>24本ケース<div class="co-fcgray td-jan">JAN：4901301018755</div></div></td>
+                <td></td><td class="td-price01">オープンプライス</td>
+                <td rowspan="3" class="td-quantities"><input type="text" class="quantity-input" value="0"></td>
+              </tr>
+              <tr class="co-pc-only"><td>卸単価</td><td class="td-price02">¥240</td></tr>
+              <tr class="co-pc-only"><td class="set-num">1セット（24点）</td><td class="maker-wholesale-set-price">¥5,760</td></tr>
+            </tbody></table>
+          </div>
+        </body></html>`,
+        check(d) {
+          return d.taxRate === 10 && d.wholesalePrice === 240 && d.setQuantity === 24;
+        },
+      },
+      {
+        name: "6. 取引申請前・卸価格非公開でもバリエーション切替・JAN・数量・在庫・8%判定を取得（18506608 & 12785109 実ページ構造）",
+        html: `<!DOCTYPE html><html><body>
+          <div id="product-detail-wrap">
+            <div class="product-text-box">
+              <div class="product-name-wrap"><h1 class="product-name">【正規輸入品】オールドスパイス フレグランスバー 85g</h1></div>
+              <div class="co-fs12 co-clf reduce-tax"><span class="co-pc-only">SD品番：18506608</span></div>
+            </div>
+            <div class="info-list-wrap"><table class="set-list"><tbody>
+              <tr class="co-pc-only"><th>セット番号</th><th>内訳</th><th>数量</th><th>価格（税抜）</th><th>在庫状況</th></tr>
+              <tr class="ts-tr02">
+                <td>S1</td>
+                <td class="td-set-detail"><div>単品（先頭0落ち11桁JAN）<div class="co-mt3 co-pc-only">（IPG0492）</div><div class="co-fcgray td-jan">JAN：12044030042</div></div></td>
+                <td><span class="text-newline">1点</span></td>
+                <td class="maker-product-price"><div class="float-left">参考上代</div><div class="float-right">オープンプライス</div></td>
+                <td class="stock-info">在庫有り</td>
+              </tr>
+              <tr class="ts-tr02">
+                <td>S2</td>
+                <td class="td-set-detail"><div>12個セット（12桁UPC）<div class="co-mt3 co-pc-only">（IPG0492-12）</div><div class="co-fcgray td-jan">JAN：012044030042</div></div></td>
+                <td><span class="text-newline">12点</span></td>
+                <td class="maker-product-price"><div class="float-left">参考上代</div><div class="float-right">¥800</div></td>
+                <td class="stock-info">在庫有り</td>
+              </tr>
+            </tbody></table></div>
+            <div class="prodact-detail-action-box"><div class="pdtl-set-apply apply-btn"><a href="/p/do/apply?code=1004236">卸価格を見る（申請）</a></div></div>
+          </div>
+        </body></html>`,
+        check(d) {
+          return d.priceHidden === true
+            && d.wholesalePrice === 0
+            && d.variants.length === 2
+            // S1 は 11桁で無効、S2 は 12桁 UPC → 13桁 EAN 変換で有効なので S2 が初期選択される
+            && d.selectedVariantIndex === 1
+            && d.janCode === "0012044030042"
+            && d.setQuantity === 12
+            && d.stockStatus === "in_stock"
+            && d.variants[0].janCode === null
+            && d.variants[1].msrpExTax === 800;
+        },
+      },
+    ];
+
+    let ok = 0, ng = 0;
+    const table = document.getElementById("result");
+    for (const c of CASES) {
+      const doc = parseHtml(c.html);
+      const provider = new SuperdeliveryProvider(doc);
+      const data = provider.extractData();
+      const passed = c.check(data);
+      passed ? ok++ : ng++;
+      table.insertAdjacentHTML("beforeend", `<tr><td>${c.name}</td><td class="${passed ? "ok" : "ng"}">${passed ? "PASS" : "FAIL"}</td><td><code>${JSON.stringify(data)}</code></td></tr>`);
+    }
+    document.getElementById("summary").innerHTML = `PASS: <span class="ok">${ok}</span> / FAIL: <span class="${ng ? "ng" : "ok"}">${ng}</span>`;
+    window.__sdTestDone = { ok, ng };
+  </script>
+</body>
+</html>
