@@ -110,6 +110,8 @@ const SCENARIOS = {
       keepaStats: {
         monthlySold: 300, avg30Rank: 8120, avg90Rank: 9010,
         avg30AmazonPrice: 3380, avg90AmazonPrice: 3350, avg30NewPrice: 3420, avg90NewPrice: 3390,
+        amazonInStockRate30: 20, amazonInStockRate90: 25,
+        avg30NewOfferCount: 11, avg90NewOfferCount: 10,
         drops30: 36, drops90: 104, fromCache: false,
       },
       hasVariations: false,
@@ -128,6 +130,8 @@ const SCENARIOS = {
       keepaStats: {
         monthlySold: null, avg30Rank: 71500, avg90Rank: 78000,
         avg30AmazonPrice: 1890, avg90AmazonPrice: 1850, avg30NewPrice: 1820, avg90NewPrice: 1800,
+        amazonInStockRate30: 0, amazonInStockRate90: 0,
+        avg30NewOfferCount: 3, avg90NewOfferCount: 3,
         drops30: 6, drops90: 17, fromCache: true,
       },
       hasVariations: false,
@@ -146,7 +150,30 @@ const SCENARIOS = {
       keepaStats: {
         monthlySold: 100, avg30Rank: 4800, avg90Rank: 5100,
         avg30AmazonPrice: 3180, avg90AmazonPrice: 2980, avg30NewPrice: 3250, avg90NewPrice: 3050,
+        amazonInStockRate30: 15, amazonInStockRate90: 30,
+        avg30NewOfferCount: 2, avg90NewOfferCount: 3,
         drops30: 28, drops90: 84, fromCache: false,
+      },
+      hasVariations: false,
+    },
+  },
+  // Keepa 連携: 直販復活リスク（現在直販なし・90日在庫率 85%）＋新品出品者急増（現在 18人 / 90日平均 5人）
+  keeparisk: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】見本 電動歯ブラシ 替えブラシ 8本入",
+    shopData: { janCode: "4900000000030", price: 2480, points: 24, rawPoints: 24, coupon: 100, pointRate: 3, extraPointRate: 5, netCost: 2248 },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B0KEEPARISK", title: "見本 電動歯ブラシ 替えブラシ 8本入（直販復活・出品者急増）", categoryName: "ドラッグストア", janCode: "4900000000030",
+      amazonPrice: 3980, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 3980, fbmLowestPrice: 4120,
+      payout: 3120, referralFee: 410, fbaFulfillmentFee: 434, monthlyStorageFee: 16, totalFees: 860,
+      numberOfNewOffers: 18, salesRank: 5200, salesRankType: "displayGroup", salesRankCategory: "ドラッグストア",
+      estimatedMonthlySales: 200, salesEstimateConfidence: "", salesEstimateSource: "keepa_monthly_sold", salesEstimateIsLowerBound: true,
+      salesEstimateStandard: 240,
+      keepaStats: {
+        monthlySold: 200, avg30Rank: 5400, avg90Rank: 6100,
+        avg30AmazonPrice: 3880, avg90AmazonPrice: 3850, avg30NewPrice: 3920, avg90NewPrice: 3900,
+        amazonInStockRate30: 70, amazonInStockRate90: 85,
+        avg30NewOfferCount: 9, avg90NewOfferCount: 5,
+        drops30: 32, drops90: 95, fromCache: false,
       },
       hasVariations: false,
     },

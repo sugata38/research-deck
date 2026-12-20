@@ -10,7 +10,7 @@ const KEEPA_DOMAIN_JP = 5; // Amazon.co.jp
 const KEEPA_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6時間キャッシュ（トークン重複消費の防止）
 const KEEPA_CACHE_MAX_ENTRIES = 200;
 const KEEPA_TIMEOUT_MS = 8000;
-const KEEPA_SESSION_CACHE_KEY = "keepa_product_cache_v2";
+const KEEPA_SESSION_CACHE_KEY = "keepa_product_cache_v3";
 const KEEPA_KEY_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
 // Service Worker メモリ内キャッシュ（storage.session の読み書き回数を減らす）
@@ -283,9 +283,17 @@ async function fetchKeepaProduct(asin) {
 
     const stats = product.stats || {};
     const pickStat = (arr, idx) => (Array.isArray(arr) && typeof arr[idx] === "number" && arr[idx] > 0 ? Math.round(arr[idx]) : null);
+    const pickNonNegativeInt = (arr, idx) => (Array.isArray(arr) && typeof arr[idx] === "number" && arr[idx] >= 0 ? Math.round(arr[idx]) : null);
+    // Keepa の outOfStockPercentage30/90 は在庫切れ率（0〜100、-1=データ不足）のため、
+    // 呼び出し側での逆転ミスを防ぐ目的で「直販在庫率（100 - 欠品率）」へ変換して保持する
+    const pickInStockRate = (arr, idx) => (
+      Array.isArray(arr) && typeof arr[idx] === "number" && arr[idx] >= 0 && arr[idx] <= 100
+        ? Math.round(100 - arr[idx])
+        : null
+    );
 
     // Keepa の domain=5（日本）は価格が 1 円単位の整数。
-    // インデックス: 0 = Amazon直販, 1 = 新品最安値（送料別）, 3 = 大分類ランキング
+    // インデックス: 0 = Amazon直販, 1 = 新品最安値（送料別）, 3 = 大分類ランキング, 11 = 新品出品者数（COUNT_NEW）
     const extracted = {
       ok: true,
       monthlySold: typeof product.monthlySold === "number" && product.monthlySold > 0 ? product.monthlySold : null,
@@ -295,6 +303,12 @@ async function fetchKeepaProduct(asin) {
       avg90AmazonPrice: pickStat(stats.avg90, 0),
       avg30NewPrice: pickStat(stats.avg30, 1),
       avg90NewPrice: pickStat(stats.avg90, 1),
+      // Amazon 直販の過去 30日・90日在庫率（%）。0%〜100%（0% も有効値）
+      amazonInStockRate30: pickInStockRate(stats.outOfStockPercentage30, 0),
+      amazonInStockRate90: pickInStockRate(stats.outOfStockPercentage90, 0),
+      // 新品出品者数（COUNT_NEW）の過去 30日・90日平均（人）。0人も有効値
+      avg30NewOfferCount: pickNonNegativeInt(stats.avg30, 11),
+      avg90NewOfferCount: pickNonNegativeInt(stats.avg90, 11),
       drops30: typeof stats.salesRankDrops30 === "number" && stats.salesRankDrops30 >= 0 ? stats.salesRankDrops30 : null,
       drops90: typeof stats.salesRankDrops90 === "number" && stats.salesRankDrops90 >= 0 ? stats.salesRankDrops90 : null,
       rootCategory: typeof product.rootCategory === "number" && product.rootCategory > 0 ? product.rootCategory : null,
