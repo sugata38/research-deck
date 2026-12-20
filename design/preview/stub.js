@@ -402,7 +402,7 @@ const SCENARIOS = {
       },
       openOptionsPage() { window.open("../../research-deck/options.html?preview=1"); },
       onMessage: noopEvent,
-      getManifest() { return { version: "3.4.0" }; },
+      getManifest() { return { version: "3.4.1" }; },
     },
     storage: {
       local: {
