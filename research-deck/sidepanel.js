@@ -9,7 +9,6 @@
 const REFRESH_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="square" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>`;
 const GEAR_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="M12.2 2h-.4a2 2 0 0 0-2 2v.2a2 2 0 0 1-1 1.7l-.4.3a2 2 0 0 1-2 0l-.2-.1a2 2 0 0 0-2.7.7l-.2.4a2 2 0 0 0 .7 2.7l.2.1a2 2 0 0 1 1 1.7v.5a2 2 0 0 1-1 1.7l-.2.1a2 2 0 0 0-.7 2.7l.2.4a2 2 0 0 0 2.7.7l.2-.1a2 2 0 0 1 2 0l.4.3a2 2 0 0 1 1 1.7v.2a2 2 0 0 0 2 2h.4a2 2 0 0 0 2-2v-.2a2 2 0 0 1 1-1.7l.4-.3a2 2 0 0 1 2 0l.2.1a2 2 0 0 0 2.7-.7l.2-.4a2 2 0 0 0-.7-2.7l-.2-.1a2 2 0 0 1-1-1.7v-.5a2 2 0 0 1 1-1.7l.2-.1a2 2 0 0 0 .7-2.7l-.2-.4a2 2 0 0 0-2.7-.7l-.2.1a2 2 0 0 1-2 0l-.4-.3a2 2 0 0 1-1-1.7V4a2 2 0 0 0-2-2Z"/><circle cx="12" cy="12" r="3"/></svg>`;
 const EXTERNAL_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true"><path d="M7 17 17 7M9 7h8v8"/></svg>`;
-const PENCIL_ICON_SVG = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/></svg>`;
 
 // JAN のチェックデジットの確かめ方は、ページ側と同じもの（BaseProvider）を使う
 const janChecker = new BaseProvider(document);
@@ -435,19 +434,8 @@ function verdictHtml(shopData, amazonData) {
   const profitData = calculateProfit(amazonData.amazonPrice, amazonDeductions(amazonData), shopData.netCost);
   const tone = verdictTone(profitData.profit);
 
-  const priceText = amazonData.amazonPrice
-    ? formatYen(amazonData.amazonPrice)
-    : (amazonData.pricingError
-        ? `<span class="rd-v-error" data-tip="${escapeHtml(amazonData.pricingError)}">取得エラー</span>`
-        : "---");
-  // 押すと、売る価格とポイントを手で変える欄が開く（手数料は Amazon に聞き直す。ASIN が要る）
-  const priceHtml = amazonData.asin
-    ? `<button type="button" class="rd-price-btn" id="rd-price-edit" title="押すと、Amazon価格とポイントを手で変えられます" aria-expanded="${amazonData.priceEditorOpen ? "true" : "false"}" aria-controls="rd-price-editor">${priceText}${PENCIL_ICON_SVG}</button>`
-    : priceText;
 
-  const salesHtml = (amazonData.estimatedMonthlySales !== null && amazonData.estimatedMonthlySales !== undefined)
-    ? `約${formatNumber(amazonData.estimatedMonthlySales)}個${amazonData.salesEstimateConfidence ? ` <small data-tip="ランキングから出した目安の確からしさです">${escapeHtml(amazonData.salesEstimateConfidence)}</small>` : ""}`
-    : "---";
+  const salesHtml = salesCellHtml(shopData, amazonData);
 
   const variationBadge = amazonData.hasVariations
     ? `<span class="rd-badge rd-badge-amazon" data-tip="Amazon で複数のバリエーションがある商品です。&#10;月間販売の目安は、全バリエーションを合わせた数の場合があります。">バリエーション</span>`
@@ -465,10 +453,10 @@ function verdictHtml(shopData, amazonData) {
         <div class="rd-badges">${getListingStatusBadge(amazonData)}${variationBadge}</div>
       </div>
       <div class="rd-grid3">
-        <div class="rd-kv"><div class="rd-k">Amazon価格</div><div class="rd-v">${priceHtml}</div>${amazonData.priceSource || amazonData.amazonPoints > 0 ? `<div class="rd-src">${escapeHtml([amazonData.priceSource, amazonData.amazonPoints > 0 ? `${formatNumber(amazonData.amazonPoints)}pt` : ""].filter(Boolean).join("・"))}</div>` : ""}</div>
+        <div class="rd-kv"><div class="rd-k">Amazon価格</div>${priceCellHtml(amazonData)}</div>
         <div class="rd-kv"><div class="rd-k">実質仕入れ値</div><div class="rd-v" id="rd-amazon-net-cost">${formatYen(shopData.netCost)}</div></div>
-        <div class="rd-kv"><div class="rd-k" data-tip="Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料と、ポイント（出品者負担）を引いた額です">入金額</div><div class="rd-v">${amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---"}</div></div>
-        <div class="rd-kv"><div class="rd-k">月間販売の目安</div><div class="rd-v">${salesHtml}</div></div>
+        <div class="rd-kv"><div class="rd-k" data-tip="Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料と、ポイント（出品者負担）を引いた額です">入金額</div><div class="rd-v" id="rd-amazon-payout">${amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---"}</div></div>
+        <div class="rd-kv"><div class="rd-k">月間販売の目安</div>${salesHtml}</div>
         <div class="rd-kv"><div class="rd-k">ランキング</div><div class="rd-v">${amazonData.salesRank ? `${formatNumber(amazonData.salesRank)}位` : "---"}</div></div>
         <div class="rd-kv"><div class="rd-k">出品者（新品）</div><div class="rd-v">${amazonData.numberOfNewOffers !== null && amazonData.numberOfNewOffers !== undefined ? `${amazonData.numberOfNewOffers}人` : "---"}</div></div>
       </div>
@@ -488,7 +476,8 @@ function paintProfit(amazonData, netCost) {
   const amazonNetCostEl = document.getElementById("rd-amazon-net-cost");
   if (amazonNetCostEl) amazonNetCostEl.textContent = formatYen(netCost);
 
-  if (!amazonData || !amazonData.amazonPrice) return;
+  // Amazon のデータが無い・取れなかったときは、帯に粗利の欄が無い（価格が無いだけのときは「---」に戻す）
+  if (!amazonData || amazonData.error) return;
   const profitData = calculateProfit(amazonData.amazonPrice, amazonDeductions(amazonData), netCost);
   const profitEl = document.getElementById("rd-amazon-profit");
   if (profitEl) profitEl.textContent = profitData.profit !== null ? formatYen(profitData.profit) : "---";
@@ -502,6 +491,41 @@ function paintProfit(amazonData, netCost) {
   if (verdictEl) verdictEl.className = `rd-verdict ${tone.cls}${amazonData.feesPending ? " rd-pending" : ""}`;
   // 「黒字」「赤字」の文字は出さない（金額のマイナスと色で分かるため）。マウスを乗せたときの説明にだけ入れる
   if (profitEl) profitEl.title = `粗利益（${tone.label}）`;
+}
+
+/**
+ * ランキングから出した月間販売数の推定を、細かく見えすぎない数にする。
+ * 係数の当たり具合が分かっていないので、上 2 桁だけにする（27,953 → 約2.8万個、274 → 約270個）
+ */
+function formatSalesEstimate(n) {
+  if (n === 0) return "1個未満";
+  if (n < 100) return `約${n}個`;
+  const rounded = Number(n.toPrecision(2));
+  if (rounded < 10000) return `約${formatNumber(rounded)}個`;
+  return `約${Number((rounded / 10000).toPrecision(2))}万個`;
+}
+
+/**
+ * 「月間販売の目安」の欄。ランキングから出した推定と、Amazon の商品ページを開いているときは、
+ * ページに出ている「過去1か月で◯点以上購入されました」（Amazon 自身の数字）を下に添える
+ */
+function salesCellHtml(shopData, amazonData) {
+  const n = amazonData.estimatedMonthlySales;
+  let html = '<div class="rd-v">---</div>';
+  if (n !== null && n !== undefined) {
+    const rank = amazonData.salesRank ? `ランキング${formatNumber(amazonData.salesRank)}位` : "ランキング";
+    const tip = `${rank}${amazonData.categoryName ? `（${amazonData.categoryName}）` : ""}から出した推定です。実際の販売数とは大きくずれることがあります。`
+      + (amazonData.salesEstimateDefaultCategory ? "このカテゴリに合う係数が無いため、どのカテゴリにも使う既定の係数で出しています。" : "");
+    const band = amazonData.salesEstimateConfidence
+      ? ` <small data-tip="ランキングの位置です（上位は1,000位以内、中位は1万位以内）。推定の当たり具合を示すものではありません">${escapeHtml(amazonData.salesEstimateConfidence)}</small>`
+      : "";
+    html = `<div class="rd-v"><span data-tip="${escapeHtml(tip)}">${formatSalesEstimate(n)}</span>${band}</div>`;
+  }
+  const bought = shopData && shopData.monthlyBought;
+  if (bought && bought.count > 0 && shopData.asin && shopData.asin === amazonData.asin) {
+    html += `<div class="rd-src" id="rd-amazon-bought" data-tip="Amazon の商品ページに出ている「過去1か月で◯点以上購入されました」です。Amazon 自身の数字で、実際はこれより多いことがあります">Amazon ${bought.count >= 10000 ? `${bought.count / 10000}万` : formatNumber(bought.count)}点〜</div>`;
+  }
+  return html;
 }
 
 /**
@@ -536,15 +560,15 @@ function alertsHtml(amazonData) {
 /**
  * 数を入れる欄（−・欄・単位・+）
  */
-function stepperHtml({ label, inputId, minusId, plusId, value, step, min = 0, max, unit, title }) {
+function stepperHtml({ label, inputId, minusId, plusId, value, step, min = 0, max, unit, title, buttons = true }) {
   return `
     <div class="rd-field">
       <div class="rd-field-label">${label}</div>
-      <div class="rd-stepper">
-        <button class="rd-spinner-btn" id="${minusId}" type="button" aria-label="${label}を減らす">−</button>
+      <div class="rd-stepper${buttons ? "" : " rd-stepper-plain"}">
+        ${buttons ? `<button class="rd-spinner-btn" id="${minusId}" type="button" aria-label="${label}を減らす">−</button>` : ""}
         <input type="number" inputmode="decimal" id="${inputId}" min="${min}"${max !== undefined ? ` max="${max}"` : ""} step="${step}" value="${value}" class="rd-number-input" title="${title}" aria-label="${label}" />
         <span class="rd-unit">${unit}</span>
-        <button class="rd-spinner-btn" id="${plusId}" type="button" aria-label="${label}を増やす">+</button>
+        ${buttons ? `<button class="rd-spinner-btn" id="${plusId}" type="button" aria-label="${label}を増やす">+</button>` : ""}
       </div>
     </div>`;
 }
@@ -567,7 +591,7 @@ function shopSectionHtml(shopData) {
       <div class="rd-grid2">
         ${isRakuten ? stepperHtml({ label: "ポイント倍率", inputId: "rd-input-point-rate", minusId: "rd-point-rate-minus", plusId: "rd-point-rate-plus", value: shopData.pointRate || 1.0, step: 0.1, max: 100, unit: "倍", title: "楽天市場のポイント倍率を設定します" }) : ""}
         ${stepperHtml({ label: escapeHtml(provider.extraPointName), inputId: "rd-input-extra-point", minusId: "rd-extra-point-minus", plusId: "rd-extra-point-plus", value: shopData.extraPointRate || 0, step: 1, max: 100, unit: "%", title: "ポイント付与の対象の「税抜価格」に対して計算します" })}
-        ${stepperHtml({ label: "クーポン", inputId: "rd-input-coupon", minusId: "rd-coupon-minus", plusId: "rd-coupon-plus", value: shopData.coupon || 0, step: 100, unit: "円", title: "クーポンの割引額を調整できます" })}
+        ${stepperHtml({ label: "クーポン", inputId: "rd-input-coupon", minusId: "rd-coupon-minus", plusId: "rd-coupon-plus", value: shopData.coupon || 0, step: 100, unit: "円", title: "クーポンの割引額を調整できます", buttons: false })}
         ${stepperHtml({ label: "クーポン", inputId: "rd-input-coupon-percent", minusId: "rd-coupon-percent-minus", plusId: "rd-coupon-percent-plus", value: shopData.couponPercentRate || 0, step: 1, max: 100, unit: "%", title: "割引率で指定するクーポンを設定できます" })}
       </div>
       <div class="rd-rows">
@@ -588,9 +612,9 @@ function purchaseSectionHtml(shopData) {
     <div class="rd-band"><span>仕入れ想定</span><span class="rd-band-note">ほかのサイトで買う場合</span></div>
     <section class="rd-sec">
       <div class="rd-grid2">
-        ${stepperHtml({ label: "仕入れ値", inputId: "rd-input-purchase-price", minusId: "rd-purchase-price-minus", plusId: "rd-purchase-price-plus", value: shopData.price || 0, step: 100, unit: "円", title: "ほかのサイトでの仕入れ値を入れます" })}
+        ${stepperHtml({ label: "仕入れ値", inputId: "rd-input-purchase-price", minusId: "rd-purchase-price-minus", plusId: "rd-purchase-price-plus", value: shopData.price || 0, step: 100, unit: "円", title: "ほかのサイトでの仕入れ値を入れます", buttons: false })}
         ${stepperHtml({ label: "ポイント還元", inputId: "rd-input-point-rate", minusId: "rd-point-rate-minus", plusId: "rd-point-rate-plus", value: shopData.pointRate || 0, step: 1, max: 100, unit: "%", title: "ポイント還元率（%）を入れます" })}
-        ${stepperHtml({ label: "クーポン", inputId: "rd-input-coupon", minusId: "rd-coupon-minus", plusId: "rd-coupon-plus", value: shopData.coupon || 0, step: 100, unit: "円", title: "クーポンの割引額を入れます" })}
+        ${stepperHtml({ label: "クーポン", inputId: "rd-input-coupon", minusId: "rd-coupon-minus", plusId: "rd-coupon-plus", value: shopData.coupon || 0, step: 100, unit: "円", title: "クーポンの割引額を入れます", buttons: false })}
       </div>
       <div class="rd-rows">
         <div class="rd-r"><span class="rd-k">還元額</span><span class="rd-v" id="rd-amazon-purchase-points">${formatNumber(shopData.points || 0)}pt</span></div>
@@ -620,34 +644,51 @@ function feesHtml(amazonData) {
 }
 
 // ============================================================
-// Amazon価格を手で変える（結論の帯の Amazon価格を押すと、価格とポイントの欄が開く）
+// Amazon価格を手で変える（結論の帯の Amazon価格とポイントは、その場で打ち換えられる欄）
 // 手数料は、入れた価格とポイントで Amazon に聞き直す（background.js の ESTIMATE_FEES）。
-// 聞き終わるまでは仮の額（販売手数料は取得した価格のときの割合、FBA配送手数料はそのまま）で出す。
+// 聞き終わるまでは仮の額（販売手数料は取得した価格のときの割合、FBA配送手数料はそのまま）で、数字を薄く出す。
 // 手で変えた値は、そのタブの amazonData に入れておく（タブを切り替えて戻っても同じ。読み直すと消える）。
+// 答えが来ても帯は描き直さず、中の数字だけを書き換える（打っている欄からカーソルが外れないように）。
 // ============================================================
 
-// 取得した値のうち、手で変えると変わるもの（「取得した価格に戻す」で戻す）
+// 取得した値のうち、手で変えると変わるもの（「戻す」で戻す）
 const PRICE_KEYS = ["amazonPrice", "amazonPoints", "referralFee", "referralFeeRate", "fbaFulfillmentFee", "totalFees", "payout", "feesError", "priceSource", "priceFallbackNote", "pricingError"];
-const PRICE_STATUS_IDLE = "価格かポイントを変えると、手数料を Amazon に聞き直します。";
 const FEE_ESTIMATE_DELAY_MS = 600; // 打ち終わるのを待ってから聞く
+const MAX_MANUAL_PRICE = 10000000;
 const feeRequests = new WeakMap(); // amazonData → { seq, timer }。新しい入力のあとに来た古い答えを捨てるため
 
-function priceEditorHtml(amazonData) {
-  if (!amazonData || amazonData.error || !amazonData.priceEditorOpen) return "";
-  const manual = amazonData.manualPrice;
-  const price = manual ? manual.price : (amazonData.amazonPrice || "");
-  const points = manual ? manual.points : (amazonData.amazonPoints || 0);
+/** 価格の横に出す、どの価格か（カート価格・手入力など）の文字 */
+function priceSourceLabel(amazonData) {
+  const label = amazonData.manualPrice ? "手入力" : (amazonData.priceSource || "");
+  return label ? `${label}・` : "";
+}
+
+/**
+ * 結論の帯の Amazon価格（その場で打てる欄）と、その下のポイントの欄
+ * ASIN が分からないときは、手数料を聞き直せないので、ただの文字で出す
+ */
+function priceCellHtml(amazonData) {
+  if (!amazonData.asin) {
+    const text = amazonData.amazonPrice
+      ? formatYen(amazonData.amazonPrice)
+      : (amazonData.pricingError
+          ? `<span class="rd-v-error" data-tip="${escapeHtml(amazonData.pricingError)}">取得エラー</span>`
+          : "---");
+    const src = [amazonData.priceSource, amazonData.amazonPoints > 0 ? `${formatNumber(amazonData.amazonPoints)}pt` : ""].filter(Boolean).join("・");
+    return `<div class="rd-v">${text}</div>${src ? `<div class="rd-src">${escapeHtml(src)}</div>` : ""}`;
+  }
+  const price = amazonData.amazonPrice ? formatNumber(amazonData.amazonPrice) : "";
+  const placeholder = amazonData.pricingError ? "取得エラー" : "---";
   return `
-    <section class="rd-sec rd-price-editor" id="rd-price-editor" aria-label="Amazon価格を手で変える">
-      <div class="rd-grid2">
-        ${stepperHtml({ label: "Amazon価格", inputId: "rd-input-amazon-price", minusId: "rd-amazon-price-minus", plusId: "rd-amazon-price-plus", value: price, step: 100, min: 1, unit: "円", title: "Amazon で売る価格（送料込み）を入れます" })}
-        ${stepperHtml({ label: "ポイント（出品者負担）", inputId: "rd-input-amazon-points", minusId: "rd-amazon-points-minus", plusId: "rd-amazon-points-plus", value: points, step: 10, unit: "pt", title: "出品に付けるポイントを入れます。利益から引きます" })}
-      </div>
-      <div class="rd-price-foot">
-        <span class="rd-price-status" id="rd-price-status" role="status">${escapeHtml(amazonData.priceStatus || PRICE_STATUS_IDLE)}</span>
-        <button type="button" class="rd-text-btn" id="rd-price-reset">${manual ? "取得した価格に戻す" : "閉じる"}</button>
-      </div>
-    </section>`;
+          <label class="rd-v rd-inline-price${amazonData.amazonPrice ? "" : " rd-inline-empty"}" title="数字を打つと、その価格で手数料と利益を出し直します（↑↓で 10 円、Shift を押しながらで 100 円）"><span class="rd-yen" aria-hidden="true">¥</span><input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" class="rd-inline-input" id="rd-amazon-price-input" value="${price}" placeholder="${placeholder}" aria-label="Amazon価格（円）" /></label>
+          <div class="rd-src"><span id="rd-price-src">${escapeHtml(priceSourceLabel(amazonData))}</span><label title="出品に付けるポイント（出品者負担）です。利益から引きます"><input type="text" inputmode="numeric" autocomplete="off" spellcheck="false" class="rd-inline-input rd-inline-points" id="rd-amazon-points-input" value="${formatNumber(amazonData.amazonPoints || 0)}" aria-label="ポイント（出品者負担）" />pt</label><button type="button" class="rd-text-btn rd-price-reset" id="rd-price-reset"${amazonData.manualPrice ? "" : " hidden"} title="Amazon から取得した価格とポイントに戻します">戻す</button></div>`;
+}
+
+/** 欄の文字を整数にする（「9,800」も読む）。空は empty、数でなければ NaN */
+function parseYenInput(text, empty) {
+  const t = String(text).normalize("NFKC").replace(/[,\s]/g, "");
+  if (t === "") return empty;
+  return /^\d+$/.test(t) ? Number(t) : NaN;
 }
 
 /** 手で入れた価格・ポイント・手数料（税込）を amazonData に入れ、入金額と合計を出し直す */
@@ -667,18 +708,34 @@ function restoreFetchedPrice(amazonData) {
   if (amazonData.fetched) Object.assign(amazonData, amazonData.fetched);
   amazonData.manualPrice = null;
   amazonData.feesPending = false;
-  amazonData.priceStatus = PRICE_STATUS_IDLE;
   const req = feeRequests.get(amazonData);
   if (req) { clearTimeout(req.timer); req.seq++; }
 }
 
 /**
- * 価格が変わったときに、結論の帯・注意・手数料の帯だけを描き直す
- * （パネル全体を描き直すと、打っている欄からカーソルが外れるため）
+ * 価格が変わったときに、結論の帯の数字・注意・手数料の帯を書き換える。
+ * 帯そのものは描き直さないので、打っている欄はそのまま（打っている欄の文字も書き換えない）
  */
-function refreshAmazonParts(shopData, amazonData) {
-  const verdict = document.getElementById("rd-verdict");
-  if (verdict) verdict.outerHTML = verdictHtml(shopData, amazonData);
+function paintAmazonPrice(shopData, amazonData) {
+  if (currentAmazonData !== amazonData) return; // 別のタブを見ているときは描かない（戻ったときに、この値で描く）
+  paintProfit(amazonData, shopData.netCost);
+  const payoutEl = document.getElementById("rd-amazon-payout");
+  if (payoutEl) payoutEl.textContent = amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---";
+  const srcEl = document.getElementById("rd-price-src");
+  if (srcEl) srcEl.textContent = priceSourceLabel(amazonData);
+  const resetEl = document.getElementById("rd-price-reset");
+  if (resetEl) resetEl.hidden = !amazonData.manualPrice;
+  const priceInput = document.getElementById("rd-amazon-price-input");
+  if (priceInput && document.activeElement !== priceInput) {
+    priceInput.value = amazonData.amazonPrice ? formatNumber(amazonData.amazonPrice) : "";
+    setInputError(priceInput, null);
+  }
+  priceInput?.parentElement.classList.toggle("rd-inline-empty", !amazonData.amazonPrice && document.activeElement !== priceInput);
+  const pointsInput = document.getElementById("rd-amazon-points-input");
+  if (pointsInput && document.activeElement !== pointsInput) {
+    pointsInput.value = formatNumber(amazonData.amazonPoints || 0);
+    setInputError(pointsInput, null);
+  }
   const alerts = document.getElementById("rd-alerts");
   if (alerts) alerts.innerHTML = alertsHtml(amazonData);
   const fees = document.querySelector('#rd-dashboard details[data-fold="fees"]');
@@ -686,72 +743,80 @@ function refreshAmazonParts(shopData, amazonData) {
     fees.outerHTML = feesHtml(amazonData);
     setupFolds(document.querySelectorAll('#rd-dashboard details[data-fold="fees"]'));
   }
-  const status = document.getElementById("rd-price-status");
-  if (status) status.textContent = amazonData.priceStatus || PRICE_STATUS_IDLE;
-  const reset = document.getElementById("rd-price-reset");
-  if (reset) reset.textContent = amazonData.manualPrice ? "取得した価格に戻す" : "閉じる";
-  setupPriceButton(shopData, amazonData);
 }
 
-function setupPriceButton(shopData, amazonData) {
-  const btn = document.getElementById("rd-price-edit");
-  if (!btn) return;
-  btn.addEventListener("click", () => {
-    const editor = document.getElementById("rd-price-editor");
-    if (editor && !amazonData.manualPrice) {
-      // 変えていないときは、もう一度押すと閉じる
-      amazonData.priceEditorOpen = false;
-      editor.remove();
-      btn.setAttribute("aria-expanded", "false");
-      return;
-    }
-    if (!editor) {
-      amazonData.priceEditorOpen = true;
-      document.getElementById("rd-verdict").insertAdjacentHTML("afterend", priceEditorHtml(amazonData));
-      setupPriceEditor(shopData, amazonData);
-      btn.setAttribute("aria-expanded", "true");
-    }
-    const priceInput = document.getElementById("rd-input-amazon-price");
-    if (priceInput) { priceInput.focus(); priceInput.select(); }
-  });
+/** 欄の誤りを示す（赤くし、読み上げにも伝える）。message が null なら消す */
+function setInputError(input, message) {
+  input.classList.toggle("rd-invalid", !!message);
+  if (message) {
+    input.title = message;
+    input.setAttribute("aria-invalid", "true");
+  } else {
+    input.removeAttribute("title");
+    input.removeAttribute("aria-invalid");
+  }
 }
 
-function setupPriceEditor(shopData, amazonData) {
-  const priceInput = document.getElementById("rd-input-amazon-price");
-  const pointsInput = document.getElementById("rd-input-amazon-points");
+function setupInlinePrice(shopData, amazonData) {
+  const priceInput = document.getElementById("rd-amazon-price-input");
+  const pointsInput = document.getElementById("rd-amazon-points-input");
   if (!priceInput || !pointsInput) return;
   const onChange = () => onManualPriceInput(shopData, amazonData, priceInput, pointsInput);
-  const step = (input, delta, min) => {
-    input.value = Math.max(min, (parseInt(input.value || 0, 10) || 0) + delta);
-    onChange();
-  };
-  document.getElementById("rd-amazon-price-minus")?.addEventListener("click", () => step(priceInput, -100, 1));
-  document.getElementById("rd-amazon-price-plus")?.addEventListener("click", () => step(priceInput, 100, 1));
-  document.getElementById("rd-amazon-points-minus")?.addEventListener("click", () => step(pointsInput, -10, 0));
-  document.getElementById("rd-amazon-points-plus")?.addEventListener("click", () => step(pointsInput, 10, 0));
-  priceInput.addEventListener("input", onChange);
-  pointsInput.addEventListener("input", onChange);
 
-  document.getElementById("rd-price-reset")?.addEventListener("click", () => {
+  for (const [input, small, large, emptyValue] of [[priceInput, 10, 100, NaN], [pointsInput, 1, 10, 0]]) {
+    // 打つときはカンマを外し、全体を選んでおく（そのまま打ち換えられるように）
+    let keepSelection = false;
+    input.addEventListener("mousedown", () => { keepSelection = document.activeElement !== input; });
+    input.addEventListener("focus", () => {
+      input.value = input.value.replace(/[,，]/g, "");
+      input.parentElement.classList.remove("rd-inline-empty");
+      input.select();
+    });
+    // マウスで押して入ったときは、ボタンを離したところにカーソルが置かれて選択が外れるので、最初の 1 回だけ止める
+    input.addEventListener("mouseup", (e) => {
+      if (keepSelection) { e.preventDefault(); keepSelection = false; }
+    });
+    input.addEventListener("blur", () => paintAmazonPrice(shopData, amazonData));
+    input.addEventListener("input", (e) => { if (!e.isComposing) onChange(); });
+    input.addEventListener("compositionend", onChange);
+    input.addEventListener("keydown", (e) => {
+      if (e.isComposing || e.keyCode === 229) return; // 日本語入力の変換中・確定の Enter
+      if (e.key === "Enter") { input.blur(); return; }
+      if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
+      e.preventDefault();
+      const current = parseYenInput(input.value, emptyValue);
+      const base = Number.isNaN(current) ? 0 : current;
+      const delta = (e.shiftKey ? large : small) * (e.key === "ArrowUp" ? 1 : -1);
+      input.value = String(Math.max(input === priceInput ? 1 : 0, base + delta));
+      onChange();
+    });
+  }
+
+  const resetBtn = document.getElementById("rd-price-reset");
+  // 押した瞬間に欄から出ると、欄の文字が戻って幅が縮み、ボタンが動いて押したことにならないことがある。
+  // そのため押した瞬間には欄から出さず、戻してから出す
+  resetBtn?.addEventListener("mousedown", (e) => e.preventDefault());
+  resetBtn?.addEventListener("click", () => {
     restoreFetchedPrice(amazonData);
-    amazonData.priceEditorOpen = false;
-    document.getElementById("rd-price-editor")?.remove();
-    refreshAmazonParts(shopData, amazonData);
-    document.getElementById("rd-price-edit")?.focus();
+    if (document.activeElement === priceInput || document.activeElement === pointsInput) document.activeElement.blur();
+    paintAmazonPrice(shopData, amazonData);
   });
 }
 
 function onManualPriceInput(shopData, amazonData, priceInput, pointsInput) {
-  const price = Number(priceInput.value);
-  const points = Number(pointsInput.value || 0);
+  const price = parseYenInput(priceInput.value, NaN);
+  const points = parseYenInput(pointsInput.value, 0);
   let req = feeRequests.get(amazonData);
   if (!req) { req = { seq: 0, timer: null }; feeRequests.set(amazonData, req); }
   clearTimeout(req.timer);
 
-  const status = document.getElementById("rd-price-status");
-  if (!Number.isInteger(price) || price <= 0 || !Number.isInteger(points) || points < 0 || points > price) {
+  // 上限は background.js の handleEstimateFees と同じ（超えると Amazon に聞けず、誤って「聞けなかった」と出るため）
+  const priceOk = Number.isInteger(price) && price > 0 && price <= MAX_MANUAL_PRICE;
+  const pointsOk = Number.isInteger(points) && points >= 0 && (!priceOk || points <= price);
+  setInputError(priceInput, priceOk ? null : "価格は 1〜10,000,000 円の整数で入れてください");
+  setInputError(pointsInput, pointsOk ? null : "ポイントは価格以下の整数で入れてください");
+  if (!priceOk || !pointsOk) {
     req.seq++; // 聞いている途中の答えは使わない
-    if (status) status.textContent = points > price ? "ポイントは価格以下にしてください。" : "価格は 1 円以上の整数で入れてください。";
     return;
   }
 
@@ -763,7 +828,7 @@ function onManualPriceInput(shopData, amazonData, priceInput, pointsInput) {
   // 取得した価格とポイントに戻したときは、取得した値をそのまま使う（聞き直さない）
   if (price === fetched.amazonPrice && points === (fetched.amazonPoints || 0)) {
     restoreFetchedPrice(amazonData);
-    refreshAmazonParts(shopData, amazonData);
+    paintAmazonPrice(shopData, amazonData);
     return;
   }
 
@@ -776,8 +841,7 @@ function onManualPriceInput(shopData, amazonData, priceInput, pointsInput) {
   applyManualPrice(amazonData, price, points, approxReferral, approxFba);
   amazonData.feesError = null;
   amazonData.feesPending = true;
-  amazonData.priceStatus = "手数料を Amazon に聞いています…";
-  refreshAmazonParts(shopData, amazonData);
+  paintAmazonPrice(shopData, amazonData);
 
   const seq = ++req.seq;
   req.timer = setTimeout(async () => {
@@ -793,16 +857,13 @@ function onManualPriceInput(shopData, amazonData, priceInput, pointsInput) {
       applyManualPrice(amazonData, price, points, result.referralFee, result.fbaFulfillmentFee);
       amazonData.referralFeeRate = result.referralFeeRate;
       amazonData.feesError = null;
-      amazonData.priceStatus = "手数料は、この価格とポイントでの Amazon の見積もりです。";
     } else {
       console.log("ResearchDeck: 手数料の見積もりに失敗しました", result && result.error);
       amazonData.feesError = fetched.amazonPrice > 0
         ? "手数料を Amazon に聞けなかったため、概算です。販売手数料は取得した価格のときの割合で、FBA配送手数料は取得した価格のときの額です。"
         : "手数料を Amazon に聞けなかったため、販売手数料は価格の15%の概算です。FBA配送手数料は含まれていないので、実際の利益はこれより少なくなります。";
-      amazonData.priceStatus = "手数料は概算です。";
     }
-    // 別のタブを見ているときは描かない（戻ったときに、この値で描く）
-    if (currentAmazonData === amazonData) refreshAmazonParts(shopData, amazonData);
+    paintAmazonPrice(shopData, amazonData);
   }, FEE_ESTIMATE_DELAY_MS);
 }
 
@@ -912,7 +973,6 @@ function renderDashboard(shopData, amazonData) {
     <main class="rd-scroll">
       ${productHtml(shopData, amazonData)}
       ${verdictHtml(shopData, amazonData)}
-      ${priceEditorHtml(amazonData)}
       <div class="rd-alerts" id="rd-alerts">${alertsHtml(amazonData)}</div>
       ${isAmazonPage ? purchaseSectionHtml(shopData) : shopSectionHtml(shopData)}
       ${amazonData && !amazonData.error ? feesHtml(amazonData) + detailsHtml(amazonData) : ""}
@@ -966,8 +1026,7 @@ function renderDashboard(shopData, amazonData) {
   setupSettingsButton();
   setupFolds();
   if (amazonData && !amazonData.error) {
-    setupPriceButton(shopData, amazonData);
-    setupPriceEditor(shopData, amazonData);
+    setupInlinePrice(shopData, amazonData);
   }
 
   setupCopyClick("rd-copy-jan");

@@ -9,9 +9,9 @@
  *
  * 推定式: 月間販売数 ≈ coefficient × BSR^(-exponent)
  *
- * この式は対数関数ベースの近似で、業界標準的なアプローチ。
- * 係数はカテゴリごとの市場規模（総商品数・総売上）に依存する。
- * ※値はあくまで概算。実際の販売数とは±20%程度の誤差がある前提。
+ * この式は対数関数ベースの近似。係数はカテゴリごとの市場規模（総商品数・総売上）に依存する。
+ * ※値はあくまで概算。係数を実際の販売数と比べて決めた記録は無く、どのくらいずれるかは分かっていない
+ *   （2026-12 時点）。パネルでは丸めた数で出し、推定であることを添える。
  *
  * categoryId はAmazonの内部カテゴリ番号（browse node ID）の
  * 上位分類に対応している。SP-APIから取得できるカテゴリ名で照合する。
@@ -93,6 +93,41 @@ const CATEGORY_COEFFICIENTS = {
 };
 
 /**
+ * 表と同じ係数を使う別の呼び名（Amazon の店の名前の変わったもの・短いもの）
+ * 全角・半角、「&」「＆」「・」、空白の違いは normalizeCategoryName() で吸収するので、ここには書かない
+ */
+const CATEGORY_ALIASES = {
+  "ファッション": "服&ファッション小物",
+  "Fashion": "服&ファッション小物",
+  "Apparel": "服&ファッション小物",
+  "ヘルス&ビューティー": "ドラッグストア",
+  "Health & Personal Care": "ドラッグストア",
+  "Kitchen": "ホーム＆キッチン",
+  "Toys": "おもちゃ",
+  "Car & Bike Products": "車&バイク",
+  "Pet Products": "ペット用品",
+  "Stationery & Office Products": "文房具・オフィス用品",
+};
+
+/**
+ * カテゴリ名を比べやすい形にする。
+ * Amazon が返す名前と表の書き方で、「＆」と「&」、「・」の有無、全角・半角、空白、大文字・小文字が
+ * 違っても同じものとして扱う（例: 「ホーム&キッチン」と「ホーム＆キッチン」、「家電・カメラ」と「家電&カメラ」）
+ */
+function normalizeCategoryName(name) {
+  return String(name || "")
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[\s&・･,、/]/g, "");
+}
+
+// 比べやすい形にした名前 → 係数
+const NORMALIZED_COEFFICIENTS = [
+  ...Object.entries(CATEGORY_COEFFICIENTS).map(([k, v]) => [normalizeCategoryName(k), v]),
+  ...Object.entries(CATEGORY_ALIASES).map(([alias, target]) => [normalizeCategoryName(alias), CATEGORY_COEFFICIENTS[target]]),
+];
+
+/**
  * どのカテゴリにも該当しない場合のデフォルト係数
  * 中規模カテゴリの平均的な値を使用
  */
@@ -100,29 +135,19 @@ const DEFAULT_COEFFICIENTS = { coefficient: 60000, exponent: 0.78 };
 
 /**
  * カテゴリ名からランキング係数を取得する
- * SP-APIから返されるカテゴリ名を部分一致で照合する
+ * 比べやすい形（normalizeCategoryName）にしてから、名前全体が同じものだけを当てる。
+ * 名前の一部での照らし合わせはしない。「Notebooks」が「Books（本）」に、「ボードゲーム」が「ゲーム」に、
+ * 「DVDプレーヤー」が「DVD」に当たるなど、別のカテゴリの係数に当たってしまうため。
+ * 当たらなければ既定の係数を使い、パネルにはそのことを出す（isDefaultCategory）。
  *
  * @param {string} categoryName - SP-APIから取得したカテゴリ名
  * @returns {Object} { coefficient, exponent } の係数オブジェクト
  */
 function getCategoryCoefficients(categoryName) {
-  if (!categoryName) return DEFAULT_COEFFICIENTS;
-
-  // 完全一致を最優先で検索
-  if (CATEGORY_COEFFICIENTS[categoryName]) {
-    return CATEGORY_COEFFICIENTS[categoryName];
-  }
-
-  // 部分一致で検索（SP-APIのカテゴリ名が微妙に異なる場合の対応）
-  const normalizedName = categoryName.toLowerCase();
-  for (const [key, value] of Object.entries(CATEGORY_COEFFICIENTS)) {
-    if (normalizedName.includes(key.toLowerCase()) || key.toLowerCase().includes(normalizedName)) {
-      return value;
-    }
-  }
-
-  // どれにも該当しなければデフォルト値を返す
-  return DEFAULT_COEFFICIENTS;
+  const name = normalizeCategoryName(categoryName);
+  if (!name) return DEFAULT_COEFFICIENTS;
+  const exact = NORMALIZED_COEFFICIENTS.find(([key]) => key === name);
+  return exact ? exact[1] : DEFAULT_COEFFICIENTS;
 }
 
 /**
@@ -158,19 +183,17 @@ function estimateMonthlySales(bsr, categoryName) {
   // 小数点以下を切り捨て（より厳しい悲観的な見積もり）、最低値を0個とする（売れない商品は0個と表示）
   const estimatedMonthlySales = Math.max(0, Math.floor(pessimisticEstimate));
 
-  // 信頼度の判定
-  // BSRが低い（上位）ほど推定精度が高い傾向がある
+  // ランキングの位置（上位・中位・下位）。推定が当たっているかどうかを示すものではない
+  // （係数を実際の販売数で確かめた記録は無い。以前は「高・中・低」と出していたが、確からしさと誤解されるのでやめた）
   let confidence;
   if (estimatedMonthlySales === 0) {
-    confidence = "仕入れ対象外（月販0個予測）";
+    confidence = "";
   } else if (bsr <= 1000) {
-    confidence = "高";
+    confidence = "上位";
   } else if (bsr <= 10000) {
-    confidence = "中";
-  } else if (bsr <= 100000) {
-    confidence = "低";
+    confidence = "中位";
   } else {
-    confidence = "参考値";
+    confidence = "下位";
   }
 
   // デフォルト係数を使ったかどうかの情報

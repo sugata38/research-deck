@@ -30,8 +30,35 @@ class AmazonProvider extends BaseProvider {
       coupon: 0,
       pointRate: 0,
       extraPointRate: 0,
-      netCost: 0 // 最初は仕入れ値未入力のため実質 0
+      netCost: 0, // 最初は仕入れ値未入力のため実質 0
+      monthlyBought: this.extractMonthlyBought() // 「過去1か月で◯点以上購入されました」（無ければ null）
     };
+  }
+
+  /**
+   * 商品ページの「過去1か月で◯点以上購入されました」を読む（Amazon 自身の数字。出ない商品も多い）。
+   * 「1万点以上」「1K+ bought in past month」（英語表示）も読む。
+   * おすすめ欄や「新しいモデル」の枠など、ほかの商品にも同じ文が出るので、この文のための欄
+   * （id に social-proofing / socialProofing を含む要素）の中だけを見る。中央の列全体は見ない。
+   * @returns {{count: number, text: string}|null}
+   */
+  extractMonthlyBought() {
+    const els = this.doc.querySelectorAll('[id*="social-proofing" i], [id*="socialProofing" i]');
+    for (const el of els) {
+      const text = (el.textContent || "").replace(/\s+/g, " ");
+      const ja = text.match(/過去\s*1\s*[かヶケカヵ]\s*月で\s*(\d[\d,.]*)\s*(万)?\s*点以上購入/);
+      if (ja) {
+        const count = Math.round(parseFloat(ja[1].replace(/,/g, "")) * (ja[2] ? 10000 : 1));
+        if (count > 0) return { count, text: ja[0] };
+      }
+      const en = text.match(/(\d[\d,.]*)\s*(K|M)?\+\s*bought in past month/i);
+      if (en) {
+        const unit = en[2] ? (en[2].toUpperCase() === "M" ? 1000000 : 1000) : 1;
+        const count = Math.round(parseFloat(en[1].replace(/,/g, "")) * unit);
+        if (count > 0) return { count, text: en[0] };
+      }
+    }
+    return null;
   }
 
   /**

@@ -342,6 +342,7 @@ async function handleFetchAmazonData(janCode, asin = null) {
       estimatedMonthlySales: salesEstimate.estimatedMonthlySales,
       salesEstimateConfidence: salesEstimate.confidence,
       salesEstimateCategoryUsed: salesEstimate.categoryUsed,
+      salesEstimateDefaultCategory: salesEstimate.isDefaultCategory === true,
       hasVariations: catalogData.hasVariations,
     },
   };

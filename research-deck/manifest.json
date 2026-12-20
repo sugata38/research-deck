@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAsHKonYD0DozKzyinpf2rjwErq5Q7scmwkhY2CarybUTrJFoG2cMvSSA4Cpd9Yhz0eBb7yys8nAeePs15qVKU4mRbi6dbyh1Qzn9i2kdqLI24jUl7YVD+Vo8pfEQDcOpENZePODK8xEtvpSZz28pP6vPDz60z3CVpaq/zjfYnRqhCU/RwiOd7nwVuexvtc4m9m72zX2Mc5p3WaJaLuFJJqyCSBym1afnnZLFaYwgSD+WWAYelR+/amhwpxvNszEOLheE8XxIxqI+dUQfWDALxZ5B7D6yavWGV18q1C0lB2Q1/JWYKVRN66KVpTIvpe5sZRkyY6yyipbgcXKzcasgvdQIDAQAB",
   "name": "ResearchDeck",
-  "version": "3.0.2",
+  "version": "3.0.3",
   "description": "楽天市場・Yahoo!ショッピングなどの商品ページで実質の仕入れ値を計算し、Amazonでの利益・出品できるかどうか・販売数の目安を表示します",
   "content_scripts": [
     {

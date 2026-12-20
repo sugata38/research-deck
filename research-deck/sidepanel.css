@@ -167,33 +167,33 @@
 .rd-src { font-size: 10px; color: var(--rd-sub); line-height: 1.3; }
 .rd-v-error { font-size: 12px; font-weight: 700; color: var(--rd-danger); }
 
-/* Amazon価格（押すと、価格とポイントを手で変える欄が開く） */
-.rd-price-btn {
+/* Amazon価格とポイント（その場で打ち換えられる欄。見た目は数字のまま、点線の下線で打てることを示す） */
+.rd-inline-price { display: inline-flex; align-items: baseline; cursor: text; }
+.rd-inline-input {
   all: unset;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  cursor: pointer;
+  field-sizing: content;
+  min-width: 2ch;
+  font: inherit;
+  color: inherit;
   border-bottom: 1px dashed var(--rd-sub);
+  cursor: text;
 }
-.rd-price-btn svg { width: 11px; height: 11px; flex-shrink: 0; color: var(--rd-sub); }
-.rd-price-btn:hover,
-.rd-price-btn:hover svg { color: var(--rd-link); border-bottom-color: var(--rd-link); }
-.rd-price-btn:focus-visible { outline: 2px solid var(--rd-link); outline-offset: 1px; }
-.rd-price-btn[aria-expanded="true"] { border-bottom-style: solid; border-bottom-color: var(--rd-link); }
+.rd-inline-input::placeholder { color: var(--rd-sub); font-weight: 600; }
+.rd-inline-input:hover { border-bottom-color: var(--rd-link); }
+.rd-inline-input:focus { border-bottom: 1px solid var(--rd-link); background: var(--rd-field); }
+.rd-inline-input.rd-invalid { border-bottom: 1px solid var(--rd-danger); color: var(--rd-danger); }
+.rd-inline-points { min-width: 1ch; font-weight: 600; }
+.rd-inline-input:focus-visible { outline: 2px solid var(--rd-link); outline-offset: 1px; }
+/* 価格を取れていないとき（欄が空で「取得エラー」「---」を出すとき）は「¥」を隠す */
+.rd-inline-empty .rd-yen { display: none; }
+/* 狭いパネルで、隣の列にはみ出したり、「pt」「戻す」の途中で折り返したりしないように */
+.rd-inline-price, .rd-inline-input { max-width: 100%; }
+.rd-src label, .rd-text-btn.rd-price-reset { white-space: nowrap; }
 
-/* 手数料を Amazon に聞き直しているあいだ、数字を薄くする */
+/* 手数料を Amazon に聞き直しているあいだ、数字を薄くする（打っている欄は薄くしない） */
 .rd-verdict.rd-pending .rd-hero-row,
-.rd-verdict.rd-pending .rd-grid3 { opacity: 0.55; transition: opacity 0.15s; }
+.rd-verdict.rd-pending #rd-amazon-payout { opacity: 0.55; transition: opacity 0.15s; }
 
-.rd-price-foot {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 8px;
-  margin-top: 6px;
-}
-.rd-price-status { font-size: 11px; line-height: 1.5; color: var(--rd-sub); }
 .rd-text-btn {
   all: unset;
   flex-shrink: 0;
@@ -204,6 +204,9 @@
 }
 .rd-text-btn:hover { text-decoration: underline; }
 .rd-text-btn:focus-visible { outline: 2px solid var(--rd-link); outline-offset: 1px; }
+/* 価格の下の「戻す」（.rd-text-btn の all: unset より後に置く） */
+.rd-text-btn.rd-price-reset { margin-left: 8px; font-size: 10px; }
+.rd-text-btn.rd-price-reset[hidden] { display: none; }
 
 /* 注意の入れ物（中の .rd-alert の並びは今までと同じ） */
 .rd-alerts { display: contents; }
@@ -340,6 +343,9 @@
 .rd-number-input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 
 .rd-unit { align-self: center; padding: 0 2px 0 4px; font-size: 11px; color: var(--rd-sub); }
+
+/* −・+ の無い欄（円の額）。左右に少し余白を置く */
+.rd-stepper-plain { padding: 0 6px 0 10px; }
 
 /* --- 明細の行（実質仕入れ値の内訳・手数料・詳しいこと） --- */
 .rd-rows { display: flex; flex-direction: column; gap: 2px; }
