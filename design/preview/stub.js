@@ -244,7 +244,7 @@ const SCENARIOS = {
       },
       openOptionsPage() { window.open("../../research-deck/options.html?preview=1"); },
       onMessage: noopEvent,
-      getManifest() { return { version: "3.1.0" }; },
+      getManifest() { return { version: "3.2.0" }; },
     },
     storage: {
       local: {
