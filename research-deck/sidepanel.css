@@ -284,7 +284,9 @@
   transform: rotate(-45deg);
 }
 .rd-fold[open] > summary::after { transform: translateY(-2px) rotate(45deg); }
-.rd-fold > summary .rd-band-note { margin-left: auto; }
+/* 見出しを左に寄せ、補足（あれば）と開閉の矢印を常に右端にそろえる */
+.rd-fold > summary > span:first-child { margin-right: auto; }
+.rd-fold > summary .rd-band-note { margin-left: 0; }
 
 /* --- 仕入れ条件の入力欄（2列）。欄に直接打てる・矢印キーでも増減できる --- */
 .rd-grid2 {
