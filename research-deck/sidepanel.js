@@ -457,7 +457,7 @@ function verdictHtml(shopData, amazonData) {
         <div class="rd-kv"><div class="rd-k">実質仕入れ値</div><div class="rd-v" id="rd-amazon-net-cost">${formatYen(shopData.netCost)}</div></div>
         <div class="rd-kv"><div class="rd-k" data-tip="Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料と、ポイント（出品者負担）を引いた額です">入金額</div><div class="rd-v" id="rd-amazon-payout">${amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---"}</div></div>
         <div class="rd-kv"><div class="rd-k">月間販売の目安</div>${salesHtml}</div>
-        <div class="rd-kv"><div class="rd-k">ランキング</div><div class="rd-v">${amazonData.salesRank ? `${formatNumber(amazonData.salesRank)}位` : "---"}</div></div>
+        <div class="rd-kv"><div class="rd-k">ランキング</div>${rankCellHtml(amazonData)}</div>
         <div class="rd-kv"><div class="rd-k">出品者（新品）</div><div class="rd-v">${amazonData.numberOfNewOffers !== null && amazonData.numberOfNewOffers !== undefined ? `${amazonData.numberOfNewOffers}人` : "---"}</div></div>
       </div>
       ${reasonsHtml}
@@ -495,7 +495,7 @@ function paintProfit(amazonData, netCost) {
 
 /**
  * ランキングから出した月間販売数の推定を、細かく見えすぎない数にする。
- * 係数の当たり具合が分かっていないので、上 2 桁だけにする（27,953 → 約2.8万個、274 → 約270個）
+ * 上 2 桁だけにする（27,953 → 約2.8万個、274 → 約270個）
  */
 function formatSalesEstimate(n) {
   if (n === 0) return "1個未満";
@@ -506,26 +506,143 @@ function formatSalesEstimate(n) {
 }
 
 /**
- * 「月間販売の目安」の欄。ランキングから出した推定と、Amazon の商品ページを開いているときは、
- * ページに出ている「過去1か月で◯点以上購入されました」（Amazon 自身の数字）を下に添える
+ * Amazon 公式の過去1か月購入数（「◯点以上購入されました」/ Keepa monthlySold）の下限表記
+ * 過大評価を避けるため、公式の下限をそのまま「100個〜」「1万個〜」と表示する
+ */
+function formatSalesLowerBound(n) {
+  if (n >= 10000) {
+    return `${Number((n / 10000).toPrecision(2))}万個〜`;
+  }
+  return `${formatNumber(n)}個〜`;
+}
+
+/**
+ * 「ランキング」の欄。
+ * 大分類ランキングのみがある通常商品と、小分類ランキングしか無い商品を区別して表示する。
+ * Keepa の 30日平均ランキングがあるときはツールチップに添える。
+ */
+function rankCellHtml(amazonData) {
+  const rank = amazonData.salesRank;
+  const ks = amazonData.keepaStats;
+  if (!rank) {
+    if (ks && ks.avg30Rank > 0) {
+      return `<div class="rd-v">---</div><div class="rd-src" data-tip="Keepa の 30 日平均ランキングです">30日平均 ${formatNumber(ks.avg30Rank)}位</div>`;
+    }
+    return `<div class="rd-v">---</div>`;
+  }
+
+  if (amazonData.salesRankType === "classification") {
+    const subName = amazonData.salesRankCategory ? `: ${escapeHtml(amazonData.salesRankCategory)}` : "";
+    const tip = `小分類カテゴリ${amazonData.salesRankCategory ? `（${amazonData.salesRankCategory}）` : ""}のランキングです。大分類のランキングが無いため、誤推定を防ぐ目的で月間販売数の目安は算出対象外にしています。`;
+    return `<div class="rd-v"><span data-tip="${escapeHtml(tip)}">${formatNumber(rank)}位</span></div><div class="rd-src">小分類${subName}</div>`;
+  }
+
+  const tipParts = [];
+  if (amazonData.salesRankCategory || amazonData.categoryName) {
+    tipParts.push(`大分類: ${amazonData.salesRankCategory || amazonData.categoryName}`);
+  }
+  if (ks && ks.avg30Rank > 0) {
+    tipParts.push(`Keepa 30日平均: ${formatNumber(ks.avg30Rank)}位`);
+  }
+  if (tipParts.length > 0) {
+    return `<div class="rd-v"><span data-tip="${escapeHtml(tipParts.join("\n"))}">${formatNumber(rank)}位</span></div>`;
+  }
+  return `<div class="rd-v">${formatNumber(rank)}位</div>`;
+}
+
+/**
+ * 「月間販売の目安」の欄。
+ * 優先順位:
+ * 1. Keepa から取得した Amazon 公式購入数（monthlySold） → 下限そのまま（例: 200個〜）
+ * 2. Amazon 商品ページ上の公式購入数（monthlyBought） → 下限そのまま（例: 100個〜）
+ * 3. Keepa の 30日平均ランキング・順位変動回数による算出 → 約◯個 / 1個未満
+ * 4. SP-API 大分類ランキング＋実測係数による標準推定 → 約◯個 / 1個未満
+ * 5. 小分類ランキングのみ → ---（過大推定防止のため算出対象外）
  */
 function salesCellHtml(shopData, amazonData) {
   const n = amazonData.estimatedMonthlySales;
-  let html = '<div class="rd-v">---</div>';
-  if (n !== null && n !== undefined) {
-    const rank = amazonData.salesRank ? `ランキング${formatNumber(amazonData.salesRank)}位` : "ランキング";
-    const tip = `${rank}${amazonData.categoryName ? `（${amazonData.categoryName}）` : ""}から出した推定です。実際の販売数とは大きくずれることがあります。`
-      + (amazonData.salesEstimateDefaultCategory ? "このカテゴリに合う係数が無いため、どのカテゴリにも使う既定の係数で出しています。" : "");
+  const source = amazonData.salesEstimateSource;
+  const ks = amazonData.keepaStats;
+  const pageBought = (shopData && shopData.monthlyBought && shopData.monthlyBought.count > 0
+    && shopData.asin && shopData.asin === amazonData.asin)
+    ? shopData.monthlyBought
+    : null;
+
+  // 1. Keepa 公式購入数（楽天・Yahoo! ページ上でも Amazon 公式値を取得可能）
+  if (source === "keepa_monthly_sold" && n !== null && n !== undefined && n > 0) {
+    const tipParts = [
+      `Keepa から取得した Amazon 公式の過去1か月購入数（${formatNumber(n)}点以上）です。実際はこれより多いことがあります。`,
+    ];
+    if (ks && ks.avg30Rank > 0) {
+      tipParts.push(`Keepa 30日平均ランキング: ${formatNumber(ks.avg30Rank)}位`);
+    }
+    if (amazonData.salesEstimateStandard !== null && amazonData.salesEstimateStandard !== undefined) {
+      tipParts.push(`参考（標準ランキング推定）: ${formatSalesEstimate(amazonData.salesEstimateStandard)}`);
+    }
+    return `<div class="rd-v"><span data-tip="${escapeHtml(tipParts.join("\n"))}">${formatSalesLowerBound(n)}</span></div><div class="rd-src">Keepa・公式</div>`;
+  }
+
+  // 2. Amazon 商品ページの公式購入数バッジ（公式値と推定値の矛盾を防ぎ、公式下限をそのまま表示）
+  if (pageBought) {
+    const tipParts = [
+      `Amazon の商品ページに出ている「過去1か月で${formatNumber(pageBought.count)}点以上購入されました」を表示しています。実際はこれより多いことがあります。`,
+    ];
+    if (n !== null && n !== undefined) {
+      tipParts.push(`参考（ランキング推定）: ${formatSalesEstimate(n)}`);
+    }
+    return `<div class="rd-v"><span id="rd-amazon-bought" data-tip="${escapeHtml(tipParts.join("\n"))}">${formatSalesLowerBound(pageBought.count)}</span></div><div class="rd-src">Amazon公式</div>`;
+  }
+
+  // 3. Keepa 統計データ（30日平均BSR・順位変動回数）による算出（概ね 50 個未満のロングテール帯）
+  if ((source === "keepa_stats" || source === "keepa_no_drops") && n !== null && n !== undefined) {
+    const tipParts = [];
+    if (source === "keepa_no_drops") {
+      tipParts.push("Keepa の集計で過去 90 日間のランキング上昇が 0 回のため、月間 1 個未満と判定しています。");
+    } else {
+      const detail = [];
+      if (ks && ks.avg30Rank > 0) detail.push(`30日平均 ${formatNumber(ks.avg30Rank)}位`);
+      else if (ks && ks.avg90Rank > 0) detail.push(`90日平均 ${formatNumber(ks.avg90Rank)}位`);
+      if (ks && ks.drops30 !== null && ks.drops30 !== undefined) detail.push(`30日順位変動 ${ks.drops30}回`);
+      if (ks && ks.drops90 !== null && ks.drops90 !== undefined) detail.push(`90日 ${ks.drops90}回`);
+      tipParts.push(`Keepa の統計データ（${detail.join("・")}）と実測係数から算出した目安です。`);
+      if (amazonData.salesEstimateDefaultCategory) {
+        tipParts.push("このカテゴリに専用の係数が無いため、控えめな既定の係数で出しています。");
+      }
+    }
     const band = amazonData.salesEstimateConfidence
       ? ` <small data-tip="ランキングの位置です（上位は1,000位以内、中位は1万位以内）。推定の当たり具合を示すものではありません">${escapeHtml(amazonData.salesEstimateConfidence)}</small>`
       : "";
-    html = `<div class="rd-v"><span data-tip="${escapeHtml(tip)}">${formatSalesEstimate(n)}</span>${band}</div>`;
+    return `<div class="rd-v"><span data-tip="${escapeHtml(tipParts.join("\n"))}">${formatSalesEstimate(n)}</span>${band}</div><div class="rd-src">Keepa 30日平均</div>`;
   }
-  const bought = shopData && shopData.monthlyBought;
-  if (bought && bought.count > 0 && shopData.asin && shopData.asin === amazonData.asin) {
-    html += `<div class="rd-src" id="rd-amazon-bought" data-tip="Amazon の商品ページに出ている「過去1か月で◯点以上購入されました」です。Amazon 自身の数字で、実際はこれより多いことがあります">Amazon ${bought.count >= 10000 ? `${bought.count / 10000}万` : formatNumber(bought.count)}点〜</div>`;
+
+  // 4. 小分類ランキングのみ（過大推定による仕入れミスを防ぐため算出対象外）
+  if (amazonData.salesEstimateExcludedReason === "classification_only") {
+    const tip = "Amazon の大分類ランキングが無く小分類ランキングのみのため、過大推定による仕入れミスを防ぐ目的で算出対象外にしています。";
+    return `<div class="rd-v"><span data-tip="${escapeHtml(tip)}">---</span></div><div class="rd-src">小分類のみ</div>`;
   }
-  return html;
+
+  // 5. SP-API 標準推定（大分類ランキング＋実測係数）
+  if (n !== null && n !== undefined) {
+    const rank = amazonData.salesRank ? `大分類ランキング ${formatNumber(amazonData.salesRank)}位` : "ランキング";
+    const cat = amazonData.salesEstimateCategoryUsed || amazonData.categoryName;
+    const tipParts = [
+      `${rank}${cat ? `（${cat}）` : ""}から、実測データに基づく係数で推定しています。実際の販売数とはずれることがあります。`,
+    ];
+    if (amazonData.salesEstimateDefaultCategory) {
+      tipParts.push("このカテゴリに専用の係数が無いため、控えめな既定の係数で出しています。");
+    }
+    if (amazonData.keepaFallbackReason === "NO_TOKENS") {
+      tipParts.push("Keepa のトークンが不足しているため、標準のランキング推定で表示しています。");
+    } else if (amazonData.keepaFallbackReason === "INVALID_KEY") {
+      tipParts.push("Keepa API キーが無効のため、標準のランキング推定で表示しています。設定画面で確認してください。");
+    }
+    const band = amazonData.salesEstimateConfidence
+      ? ` <small data-tip="ランキングの位置です（上位は1,000位以内、中位は1万位以内）。推定の当たり具合を示すものではありません">${escapeHtml(amazonData.salesEstimateConfidence)}</small>`
+      : "";
+    return `<div class="rd-v"><span data-tip="${escapeHtml(tipParts.join("\n"))}">${formatSalesEstimate(n)}</span>${band}</div>`;
+  }
+
+  return '<div class="rd-v">---</div>';
 }
 
 /**

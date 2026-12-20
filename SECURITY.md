@@ -2,11 +2,12 @@
 
 ResearchDeck が通信する相手、送る情報、保存する情報、使う権限を、コードの場所と一緒にまとめました。この文書の説明が正しいかは、示したファイルと関数を読めば確かめられます。食い違いを見つけたときは、下の「連絡先」へお知らせください。
 
-対象のバージョン: 2.0.3（`research-deck/manifest.json` の `version`）。
+対象のバージョン: 3.1.0 準備版（`research-deck/manifest.json` の実装と同期）。
 
 ## 要点
 
-- 通信する相手は2つだけです。Emery Mart の認証の中継サーバー（`https://emery-auth.selltana.workers.dev`）と、Amazon の SP-API（`https://sellingpartnerapi-fe.amazon.com`）。
+- 通常の通信先は2つだけです。Emery Mart の認証の中継サーバー（`https://emery-auth.selltana.workers.dev`）と、Amazon の SP-API（`https://sellingpartnerapi-fe.amazon.com`）。
+- 任意機能として Keepa API（`https://api.keepa.com`）との連携に対応しています。これは `optional_host_permissions` で定義しており、設定画面で Keepa API キーを入力して明示的に通信許可を与えた利用者のみ通信します。Keepa API キーはブラウザ内にのみ保存し、中継サーバーには一切送りません。
 - 商品ページから読んだ価格・ポイント・クーポンなどは、ブラウザの中で計算に使うだけで、どこにも送りません。Amazon に送るのは JAN または ASIN です（詳しくは下の表）。
 - 商品ページには何も書き込みません。計算結果は、Chrome のサイドパネル（拡張機能の中の画面）に出します。
 - 閲覧履歴、Cookie、タブの一覧、ほかのサイトの内容は読みません。そのための権限（`history`・`cookies`・`tabs`・`webRequest`・`scripting` など）を持っていません。
@@ -14,13 +15,14 @@ ResearchDeck が通信する相手、送る情報、保存する情報、使う�
 
 ## 通信先と送る情報
 
-通信しているのは `research-deck/lib/sp-api-client.js` だけです。`fetch` を呼んでいるのは、次の3か所です。
+通常の通信は `research-deck/lib/sp-api-client.js` だけです。任意で Keepa API 連携を有効にした場合のみ、`research-deck/lib/keepa-client.js` が Keepa API と直接通信します。
 
 | 送り先 | コードの場所 | 送る情報 | 目的 |
 |---|---|---|---|
-| 中継サーバー `/researchdeck/invite` | `verifyInviteCode()` | 招待コード | 連携の前に、招待コードが有効か確かめる |
-| 中継サーバー `/researchdeck/token` | `fetchAccessToken()`（送るのは中の `requestAccessToken()`。同時に頼まれても1回にまとめる） | 出品者のリフレッシュトークンと招待コード | 1時間有効のアクセストークンに換える |
-| SP-API | `spApiRequest()`（`spApiGet()` / `spApiPost()` から呼ぶ） | 下の表のとおり | Amazon の商品情報・価格・手数料・出品の可否を取る |
+| 中継サーバー `/researchdeck/invite` | `sp-api-client.js` `verifyInviteCode()` | 招待コード | 連携の前に、招待コードが有効か確かめる |
+| 中継サーバー `/researchdeck/token` | `sp-api-client.js` `fetchAccessToken()`（送るのは中の `requestAccessToken()`。同時に頼まれても1回にまとめる） | 出品者のリフレッシュトークンと招待コード | 1時間有効のアクセストークンに換える |
+| SP-API | `sp-api-client.js` `spApiRequest()`（`spApiGet()` / `spApiPost()` から呼ぶ） | 下の表のとおり | Amazon の商品情報・価格・手数料・出品の可否を取る |
+| Keepa API（任意・許可時のみ） `/token`、`/product` | `keepa-client.js` `checkKeepaToken()`、`fetchKeepaProduct()` | 利用者の Keepa API キーと ASIN（`domain=5&history=0&stats=90`） | 接続・残トークン確認、および Amazon 公式購入数・30日平均ランキング・順位変動回数の取得 |
 
 SP-API に送る内容（アクセストークンはすべての通信のヘッダーに付きます）:
 
@@ -38,13 +40,18 @@ Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchW
 3. 中継サーバーの `/researchdeck/callback` に戻ります。
 4. `https://kpgehbgbomembhilebobkpdpjebboeem.chromiumapp.org/` に戻ります。この URL は Chrome が拡張機能に直接渡すもので、インターネット上のサーバーには届きません。
 
-拡張機能の画面から通信を頼めるのは、`research-deck/background.js` の `chrome.runtime.onMessage` に並んでいる5つの依頼だけです。受け付けるのは、この拡張機能のページ（サイドパネルと設定画面）から来た依頼だけで、商品ページで動く `content.js` から来た依頼は受けません。
+拡張機能の画面から通信を頼めるのは、`research-deck/background.js` の `chrome.runtime.onMessage` に並んでいる依頼だけです。受け付けるのは、この拡張機能のページ（サイドパネルと設定画面）から来た依頼だけで、商品ページで動く `content.js` から来た依頼は受けません。
 
 - `FETCH_AMAZON_DATA`: 送るのは JAN と ASIN だけ
+- `ESTIMATE_FEES`: 手入力した価格・ポイントと ASIN で手数料を見積もり直す
 - `TEST_SP_API_CONNECTION`
 - `CONNECT_AMAZON`: 設定画面で入れた招待コードを渡す
 - `DISCONNECT_AMAZON`
 - `GET_CONNECTION_STATUS`
+- `GET_KEEPA_STATUS`: Keepa 連携の状態と残りトークン数を取得（API キー本体は返さない）
+- `SAVE_KEEPA_KEY`: 設定画面で入れた Keepa API キーを検証して保存
+- `TEST_KEEPA_CONNECTION`: Keepa の接続と残りトークン数を確認
+- `DISCONNECT_KEEPA`: Keepa API キーとキャッシュを削除
 
 拡張機能の中のやりとりは、ほかに2つあります。どちらも拡張機能の外には出ません。
 
@@ -74,10 +81,13 @@ Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchW
 | 同上 | `rd_price_mode` | 設定画面の「Amazon価格の出し方」 | `options.js` |
 | 同上 | `rd_theme` | 設定画面の「見た目」（`auto`・`light`・`dark` のどれか） | `options.js`（`theme.js` が読む） |
 | 同上 | `rd_fold` | サイドパネルの「手数料」「詳しいこと」の帯を開いているかどうか | `sidepanel.js` の `setupFolds()` |
+| 同上 | `keepa_api_key`、`keepa_tokens_left`、`keepa_tokens_updated_at` | 任意設定の Keepa API キーと、最後に確認した残りトークン数・時刻 | `keepa-client.js` の `saveKeepaApiKey()`・`fetchKeepaProduct()` |
+| `chrome.storage.session`（ブラウザ終了で自動消去） | `keepa_product_cache` | Keepa から取得した統計データの 6 時間キャッシュ（最大 200 件・トークン重複消費の防止） | `keepa-client.js` の `writeKeepaCache()` |
 
 ショップのページの `localStorage` や Cookie には、何も保存しません。
 
 設定画面の「連携を解除する」（`disconnectAmazon()`）で、`chrome.storage.local` の連携の情報とアクセストークンを消します。招待コードは、連携し直すときのために残します。Amazon 側の承認は、セラーセントラルの「アプリとサービス」→「アプリの管理」でいつでも取り消せます。
+Keepa 連携の「Keepa連携を解除する」（`disconnectKeepa()`）では、Keepa API キー・残トークン情報・キャッシュをすべて削除し、`https://api.keepa.com/*` の通信許可も取り消します。
 
 ## 権限
 
@@ -85,10 +95,11 @@ Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchW
 
 | 権限 | 使い道 |
 |---|---|
-| `storage` | 上の「保存する情報」の `chrome.storage.local` |
+| `storage` | 上の「保存する情報」の `chrome.storage.local` および `chrome.storage.session` |
 | `identity` | `connectAmazon()` でセラーセントラルの承認画面を開く |
 | `sidePanel` | 計算結果をサイドパネルに出す（`research-deck/sidepanel.html`）。拡張機能のアイコンを押すと開きます |
-| `host_permissions`: `https://emery-auth.selltana.workers.dev/*`、`https://sellingpartnerapi-fe.amazon.com/*` | 上の2つの通信先 |
+| `host_permissions`: `https://emery-auth.selltana.workers.dev/*`、`https://sellingpartnerapi-fe.amazon.com/*` | 上の通常の2つの通信先 |
+| `optional_host_permissions`: `https://api.keepa.com/*` | 任意機能（Keepa API 連携）を設定画面で有効化した利用者のみ許可を求める通信先 |
 
 ## 商品ページで読むもの
 

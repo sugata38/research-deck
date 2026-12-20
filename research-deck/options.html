@@ -81,6 +81,33 @@
       </div>
     </section>
 
+    <!-- Keepa API 連携（任意） -->
+    <h2 class="rd-band">Keepa API 連携（任意）</h2>
+    <section class="rd-options-form">
+      <div class="rd-form-group">
+        <span class="rd-form-label">連携の状態</span>
+        <p class="rd-connection-row"><span id="rd-keepa-badge" class="rd-badge">確認中</span><span id="rd-keepa-state" class="rd-connection-state">確認しています…</span></p>
+        <span class="rd-form-hint">Keepa の有料 API キーをお持ちの方向けの任意機能です。連携すると、Amazon 公式の過去1か月購入数や 30 日平均ランキング・順位変動を使って販売数の目安の精度を高めます。未設定のときやトークン切れのときは、自動で標準のランキング推定に切り替わります。</span>
+      </div>
+      <div class="rd-form-group">
+        <label class="rd-form-label" for="rd-keepa-key-input">Keepa API キー</label>
+        <input type="password" id="rd-keepa-key-input" class="rd-keepa-input" placeholder="Keepa の API キーを貼り付け" autocomplete="off" spellcheck="false" maxlength="128">
+        <span class="rd-form-hint">API キーはこのブラウザの拡張機能の保存領域にだけ保存され、中継サーバーには送りません。1 商品の取得につき 1 トークンを消費します（同じ ASIN は 6 時間キャッシュして重複消費を防ぎます）。</span>
+      </div>
+
+      <div class="rd-form-actions">
+        <button type="button" id="rd-keepa-save-btn" class="rd-btn rd-btn-primary">Keepaと連携する</button>
+        <button type="button" id="rd-keepa-test-btn" class="rd-btn rd-btn-secondary" hidden>接続と残トークンを確認</button>
+      </div>
+
+      <div id="rd-keepa-status" class="rd-status" role="status" hidden></div>
+
+      <div class="rd-form-actions rd-form-actions-sub" id="rd-keepa-disconnect-row" hidden>
+        <button type="button" id="rd-keepa-disconnect-btn" class="rd-btn rd-btn-danger">Keepa連携を解除する</button>
+      </div>
+      <span id="rd-keepa-disconnect-hint" class="rd-form-hint" hidden>「Keepa連携を解除する」は、保存した API キーとキャッシュを削除し、Keepa（api.keepa.com）への通信許可も取り消します。</span>
+    </section>
+
     <!-- フッター -->
     <footer class="rd-options-footer">
       <p>ResearchDeck — Emery Mart</p>

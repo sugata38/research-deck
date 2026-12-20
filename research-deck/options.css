@@ -92,6 +92,7 @@ h2 {
 .rd-connection-state { font-size: 13px; font-weight: 600; }
 
 .rd-invite-input,
+.rd-keepa-input,
 .rd-select {
   height: 40px;
   padding: 0 12px;
@@ -112,11 +113,22 @@ h2 {
   letter-spacing: 0.04em;
 }
 
+.rd-keepa-input {
+  width: 100%;
+  box-sizing: border-box;
+  font-family: var(--rd-mono);
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .rd-select { width: 100%; font-size: 13px; font-weight: 600; }
 .rd-select option { color: var(--rd-text); background: var(--rd-surface); }
 
 .rd-invite-input:focus,
+.rd-keepa-input:focus,
 .rd-select:focus { outline: 2px solid var(--rd-link); outline-offset: -2px; }
+
+.rd-form-actions[hidden] { display: none; }
 
 /* --- ボタン（直角。主な操作は黒地） --- */
 .rd-form-actions {

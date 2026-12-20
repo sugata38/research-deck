@@ -308,35 +308,63 @@ function spApiPost(path, body, accessToken) {
 
 /**
  * カタログ項目から、タイトル・カテゴリ・ランキング・バリエーションの有無を取り出す
- * カテゴリ名はランキングの分類名を優先し、なければ browseClassification の名前を使う
+ * 大分類ランキング（displayGroupRanks）と小分類ランキング（classificationRanks）を明確に分離し、
+ * Amazon 内部の大分類 ID（websiteDisplayGroup）もあわせて返す
  *
  * @param {Object} item - Catalog Items API の項目
- * @returns {{title: string, categoryName: string, salesRank: number|null, hasVariations: boolean}}
+ * @returns {{
+ *   title: string,
+ *   categoryName: string,
+ *   websiteDisplayGroup: string,
+ *   salesRank: number|null,
+ *   salesRankType: "displayGroup"|"classification"|null,
+ *   salesRankCategory: string,
+ *   hasVariations: boolean
+ * }}
  */
 function extractCatalogSummary(item) {
   let title = "";
   let browseCategory = "";
+  let summaryDisplayGroup = "";
+  let summaryDisplayGroupName = "";
   if (item.summaries && item.summaries.length > 0) {
-    const summary = item.summaries[0];
+    const summary = item.summaries.find((s) => s.marketplaceId === MARKETPLACE_ID_JP) || item.summaries[0];
     title = summary.itemName || "";
+    summaryDisplayGroup = summary.websiteDisplayGroup || "";
+    summaryDisplayGroupName = summary.websiteDisplayGroupName || "";
     if (summary.browseClassification) {
       browseCategory = summary.browseClassification.displayName || "";
     }
   }
 
-  // 売れ筋ランキング: 日本のものを優先。大分類（displayGroupRanks）を最優先にし、なければ小分類（classificationRanks）
+  // 売れ筋ランキング: 日本のものを優先。大分類（displayGroupRanks）と小分類（classificationRanks）を分けて扱う
+  // 小分類のみの商品は大分類係数で過大推定されるため、salesRankType で区別して販売数推定側で遮断する
   let salesRank = null;
+  let salesRankType = null;
   let salesRankCategory = "";
+  let rankDisplayGroup = "";
   if (item.salesRanks && item.salesRanks.length > 0) {
     const jpRanks = item.salesRanks.find((r) => r.marketplaceId === MARKETPLACE_ID_JP) || item.salesRanks[0];
-    const targetRank = (jpRanks?.displayGroupRanks && jpRanks.displayGroupRanks[0])
-      || (jpRanks?.classificationRanks && jpRanks.classificationRanks[0])
-      || null;
-    if (targetRank) {
-      salesRank = targetRank.rank;
-      salesRankCategory = targetRank.title || "";
+    const displayRank = jpRanks?.displayGroupRanks && jpRanks.displayGroupRanks[0];
+    const classRank = jpRanks?.classificationRanks && jpRanks.classificationRanks[0];
+    if (displayRank && displayRank.rank > 0) {
+      salesRank = displayRank.rank;
+      salesRankType = "displayGroup";
+      salesRankCategory = displayRank.title || "";
+      rankDisplayGroup = displayRank.websiteDisplayGroup || "";
+    } else if (classRank && classRank.rank > 0) {
+      salesRank = classRank.rank;
+      salesRankType = "classification";
+      salesRankCategory = classRank.title || "";
     }
   }
+
+  const websiteDisplayGroup = String(rankDisplayGroup || summaryDisplayGroup || "").trim().toLowerCase();
+  // 表示・保管手数料・税率判定に使うカテゴリ名: 大分類名を優先し、無ければ小分類名や browseClassification を使う
+  const categoryName = (salesRankType === "displayGroup" ? salesRankCategory : "")
+    || summaryDisplayGroupName
+    || salesRankCategory
+    || browseCategory;
 
   // バリエーション関係（VARIATION）の有無
   const hasVariations = (item.relationships || []).some((relGroup) =>
@@ -346,7 +374,15 @@ function extractCatalogSummary(item) {
     )
   );
 
-  return { title, categoryName: salesRankCategory || browseCategory, salesRank, hasVariations };
+  return {
+    title,
+    categoryName,
+    websiteDisplayGroup,
+    salesRank,
+    salesRankType,
+    salesRankCategory,
+    hasVariations,
+  };
 }
 
 /**
@@ -395,13 +431,24 @@ async function searchCatalogByJan(janCode, accessToken) {
     const item = data.items[0];
     const asin = item.asin;
 
-    const { title, categoryName, salesRank, hasVariations } = extractCatalogSummary(item);
+    const {
+      title,
+      categoryName,
+      websiteDisplayGroup,
+      salesRank,
+      salesRankType,
+      salesRankCategory,
+      hasVariations,
+    } = extractCatalogSummary(item);
 
     return {
       asin,
       title,
       categoryName,
+      websiteDisplayGroup,
       salesRank,
+      salesRankType,
+      salesRankCategory,
       dimensions: item.dimensions || null,
       hasVariations,
       // 同じ JAN の別の ASIN（まとめ売りなど）
@@ -463,7 +510,15 @@ async function getCatalogItemByAsin(asin, accessToken) {
       return null;
     }
 
-    const { title, categoryName, salesRank, hasVariations } = extractCatalogSummary(item);
+    const {
+      title,
+      categoryName,
+      websiteDisplayGroup,
+      salesRank,
+      salesRankType,
+      salesRankCategory,
+      hasVariations,
+    } = extractCatalogSummary(item);
 
     const ean = pickJanCode(item.identifiers);
 
@@ -471,7 +526,10 @@ async function getCatalogItemByAsin(asin, accessToken) {
       asin,
       title,
       categoryName,
+      websiteDisplayGroup,
       salesRank,
+      salesRankType,
+      salesRankCategory,
       dimensions: item.dimensions || null,
       hasVariations,
       janCode: ean, // EANを格納

@@ -60,6 +60,7 @@ document.addEventListener("DOMContentLoaded", async () => {
     versionSpan.textContent = `v${manifestData.version}`;
   }
   await refreshConnectionState();
+  await refreshKeepaState();
 });
 
 // ============================================================
@@ -187,3 +188,158 @@ themeRadios.forEach((radio) => {
     await chrome.storage.local.set({ rd_theme: theme });
   });
 });
+
+// ============================================================
+// Keepa API 連携（任意・optional_host_permissions で必要な人だけ許可を取る）
+// ============================================================
+const KEEPA_API_ORIGIN = "https://api.keepa.com/*";
+const keepaBadge = document.getElementById("rd-keepa-badge");
+const keepaStateText = document.getElementById("rd-keepa-state");
+const keepaKeyInput = document.getElementById("rd-keepa-key-input");
+const keepaSaveBtn = document.getElementById("rd-keepa-save-btn");
+const keepaTestBtn = document.getElementById("rd-keepa-test-btn");
+const keepaDisconnectRow = document.getElementById("rd-keepa-disconnect-row");
+const keepaDisconnectBtn = document.getElementById("rd-keepa-disconnect-btn");
+const keepaDisconnectHint = document.getElementById("rd-keepa-disconnect-hint");
+const keepaStatusDiv = document.getElementById("rd-keepa-status");
+
+function showKeepaStatus(message, type) {
+  if (!keepaStatusDiv) return;
+  keepaStatusDiv.textContent = message;
+  keepaStatusDiv.hidden = false;
+  keepaStatusDiv.className = `rd-status rd-status-${type}`;
+  if (type === "success") {
+    setTimeout(() => {
+      keepaStatusDiv.hidden = true;
+    }, 5000);
+  }
+}
+
+async function refreshKeepaState() {
+  if (!keepaBadge || !keepaStateText) return;
+  let status = { configured: false, hasPermission: false, enabled: false };
+  try {
+    status = await chrome.runtime.sendMessage({ type: "GET_KEEPA_STATUS" });
+  } catch (err) {
+    console.error("ResearchDeck: Keepa 連携の状態を読み込めませんでした -", err);
+  }
+
+  if (status && status.enabled) {
+    const tokenText = typeof status.tokensLeft === "number"
+      ? `残りトークン: ${status.tokensLeft.toLocaleString("ja-JP")}`
+      : "連携が有効です";
+    keepaBadge.textContent = "連携しています";
+    keepaBadge.className = "rd-badge rd-badge-ok";
+    keepaStateText.textContent = tokenText;
+    keepaKeyInput.placeholder = "保存済み（キーを変更するときだけ新しく入力）";
+    keepaSaveBtn.textContent = "キーを更新する";
+    keepaTestBtn.hidden = false;
+    keepaDisconnectRow.hidden = false;
+    keepaDisconnectHint.hidden = false;
+  } else if (status && status.configured && !status.hasPermission) {
+    keepaBadge.textContent = "通信許可が必要";
+    keepaBadge.className = "rd-badge rd-badge-warn";
+    keepaStateText.textContent = "Keepa への通信許可がオフです。「接続と残トークンを確認」で許可し直せます。";
+    keepaKeyInput.placeholder = "保存済み（キーを変更するときだけ新しく入力）";
+    keepaSaveBtn.textContent = "キーを更新する";
+    keepaTestBtn.hidden = false;
+    keepaDisconnectRow.hidden = false;
+    keepaDisconnectHint.hidden = false;
+  } else {
+    keepaBadge.textContent = "未連携（標準推定を使用）";
+    keepaBadge.className = "rd-badge";
+    keepaStateText.textContent = "未設定でも標準のランキング推定が使えます。";
+    keepaKeyInput.placeholder = "Keepa の API キーを貼り付け";
+    keepaSaveBtn.textContent = "Keepaと連携する";
+    keepaTestBtn.hidden = true;
+    keepaDisconnectRow.hidden = true;
+    keepaDisconnectHint.hidden = true;
+  }
+}
+
+if (keepaSaveBtn) {
+  keepaSaveBtn.addEventListener("click", async () => {
+    const apiKey = keepaKeyInput.value.trim();
+    if (!apiKey) {
+      showKeepaStatus("Keepa API キーを入力してください。", "error");
+      keepaKeyInput.focus();
+      return;
+    }
+
+    keepaSaveBtn.disabled = true;
+    showKeepaStatus("Keepa（api.keepa.com）への通信許可を確認しています…", "info");
+    try {
+      const granted = await chrome.permissions.request({ origins: [KEEPA_API_ORIGIN] });
+      if (!granted) {
+        showKeepaStatus("Keepa への通信が許可されなかったため、連携を中止しました。", "error");
+        return;
+      }
+
+      showKeepaStatus("Keepa API キーを確認しています…", "info");
+      const result = await chrome.runtime.sendMessage({ type: "SAVE_KEEPA_KEY", apiKey });
+      if (result && result.success) {
+        keepaKeyInput.value = "";
+        const refill = result.refillRate ? `（補充: ${result.refillRate}/分）` : "";
+        showKeepaStatus(`Keepa と連携しました。残りトークン: ${Number(result.tokensLeft).toLocaleString("ja-JP")}${refill}`, "success");
+      } else {
+        showKeepaStatus(result && result.error ? result.error : "Keepa と連携できませんでした。", "error");
+      }
+    } catch (err) {
+      showKeepaStatus(`連携できませんでした: ${err.message}`, "error");
+    } finally {
+      keepaSaveBtn.disabled = false;
+      await refreshKeepaState();
+    }
+  });
+}
+
+if (keepaTestBtn) {
+  keepaTestBtn.addEventListener("click", async () => {
+    keepaTestBtn.disabled = true;
+    showKeepaStatus("Keepa への接続と残りトークンを確認しています…", "info");
+    try {
+      const hasPerm = await chrome.permissions.contains({ origins: [KEEPA_API_ORIGIN] });
+      if (!hasPerm) {
+        const granted = await chrome.permissions.request({ origins: [KEEPA_API_ORIGIN] });
+        if (!granted) {
+          showKeepaStatus("Keepa への通信許可が拒否されました。", "error");
+          return;
+        }
+      }
+      const result = await chrome.runtime.sendMessage({ type: "TEST_KEEPA_CONNECTION" });
+      if (result && result.success) {
+        const refill = result.refillRate ? `（補充: ${result.refillRate}/分）` : "";
+        showKeepaStatus(`Keepa に接続できました。残りトークン: ${Number(result.tokensLeft).toLocaleString("ja-JP")}${refill}`, "success");
+      } else {
+        showKeepaStatus(result && result.error ? result.error : "Keepa への接続を確認できませんでした。", "error");
+      }
+    } catch (err) {
+      showKeepaStatus(`確認中にエラーが発生しました: ${err.message}`, "error");
+    } finally {
+      keepaTestBtn.disabled = false;
+      await refreshKeepaState();
+    }
+  });
+}
+
+if (keepaDisconnectBtn) {
+  keepaDisconnectBtn.addEventListener("click", async () => {
+    if (!confirm("保存した Keepa API キーとキャッシュを削除し、Keepa への通信許可も取り消します。よろしいですか？")) return;
+    keepaDisconnectBtn.disabled = true;
+    try {
+      await chrome.runtime.sendMessage({ type: "DISCONNECT_KEEPA" });
+      try {
+        await chrome.permissions.remove({ origins: [KEEPA_API_ORIGIN] });
+      } catch {
+        // すでに権限が無い場合は無視
+      }
+      keepaKeyInput.value = "";
+      showKeepaStatus("Keepa 連携を解除しました。", "success");
+    } catch (err) {
+      showKeepaStatus(`解除できませんでした: ${err.message}`, "error");
+    } finally {
+      keepaDisconnectBtn.disabled = false;
+      await refreshKeepaState();
+    }
+  });
+}

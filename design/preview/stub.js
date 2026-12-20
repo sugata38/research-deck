@@ -86,6 +86,45 @@ const SCENARIOS = {
     shopData: { janCode: "0606449153064", price: 13800, points: 138, rawPoints: 138, coupon: 0, pointRate: 2.3, extraPointRate: 50, netCost: 13662 },
     amazonNever: true,
   },
+  // 小分類ランキングのみ（過大推定防止のため月間販売の目安は算出対象外）
+  subrank: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】見本 ボタニカル化粧水 200ml",
+    shopData: { janCode: "4900000000030", price: 1480, points: 14, rawPoints: 14, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 1466 },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B0SUBRANK01", title: "見本 ボタニカル化粧水 200ml（小分類順位のみ）", categoryName: "化粧水", janCode: "4900000000030",
+      amazonPrice: 2480, payout: 1790, referralFee: 273, fbaFulfillmentFee: 400, monthlyStorageFee: 17, totalFees: 690,
+      numberOfNewOffers: 4, salesRank: 12, salesRankType: "classification", salesRankCategory: "化粧水",
+      estimatedMonthlySales: null, salesEstimateConfidence: "", salesEstimateExcludedReason: "classification_only", hasVariations: false,
+    },
+  },
+  // Keepa 連携: Amazon 公式の過去1か月購入数あり（楽天ページ上でも公式値を表示）
+  keepasold: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】見本 美容液 30ml",
+    shopData: { janCode: "4900000000030", price: 2200, points: 22, rawPoints: 22, coupon: 100, pointRate: 3, extraPointRate: 5, netCost: 1988 },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B0KEEPASOLD", title: "見本 美容液 30ml（Keepa 連携・公式購入数）", categoryName: "ビューティー", janCode: "4900000000030",
+      amazonPrice: 3480, payout: 2680, referralFee: 383, fbaFulfillmentFee: 400, monthlyStorageFee: 17, totalFees: 800,
+      numberOfNewOffers: 11, salesRank: 8420, salesRankType: "displayGroup", salesRankCategory: "ビューティー",
+      estimatedMonthlySales: 300, salesEstimateConfidence: "", salesEstimateSource: "keepa_monthly_sold", salesEstimateIsLowerBound: true,
+      salesEstimateStandard: 340,
+      keepaStats: { monthlySold: 300, avg30Rank: 8120, avg90Rank: 9010, drops30: 36, drops90: 104, fromCache: false },
+      hasVariations: false,
+    },
+  },
+  // Keepa 連携: ロングテール（monthlySold 無し・30日平均 BSR＋順位変動で算出）
+  keepatail: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】見本 交換用フィルター 2個入",
+    shopData: { janCode: "4900000000030", price: 1100, points: 11, rawPoints: 11, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 1089 },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B0KEEPATAIL", title: "見本 交換用フィルター 2個入（Keepa ロングテール）", categoryName: "家電＆カメラ", janCode: "4900000000030",
+      amazonPrice: 1980, payout: 1380, referralFee: 174, fbaFulfillmentFee: 410, monthlyStorageFee: 16, totalFees: 600,
+      numberOfNewOffers: 3, salesRank: 74200, salesRankType: "displayGroup", salesRankCategory: "家電＆カメラ",
+      estimatedMonthlySales: 18, salesEstimateConfidence: "下位", salesEstimateSource: "keepa_stats", salesEstimateIsLowerBound: false,
+      salesEstimateStandard: 16,
+      keepaStats: { monthlySold: null, avg30Rank: 71500, avg90Rank: 78000, drops30: 6, drops90: 17, fromCache: true },
+      hasVariations: false,
+    },
+  },
   // 商品ページではない
   empty: null,
 };
@@ -100,7 +139,15 @@ const SCENARIOS = {
   const noopEvent = { addListener() {} };
   const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
 
+  let keepaConnected = params.get("keepa") === "1";
+  let keepaPermGranted = keepaConnected;
+
   window.chrome = {
+    permissions: {
+      async contains() { return keepaPermGranted; },
+      async request() { keepaPermGranted = true; return true; },
+      async remove() { keepaPermGranted = false; return true; },
+    },
     runtime: {
       id: "preview",
       async sendMessage(message) {
@@ -109,6 +156,22 @@ const SCENARIOS = {
           return params.get("conn") === "0" ? { connected: false } : { connected: true, sellerId: "A1EXAMPLE00000", connectedAt: "2026-12-17T09:00:00+09:00", inviteCode: "ABCDE-12345" };
         }
         if (message.type === "TEST_SP_API_CONNECTION") return { success: true, message: "Amazon に接続できました。" };
+        if (message.type === "GET_KEEPA_STATUS") {
+          return keepaConnected
+            ? { configured: true, hasPermission: keepaPermGranted, enabled: keepaPermGranted, tokensLeft: 185, tokensUpdatedAt: Date.now() }
+            : { configured: false, hasPermission: false, enabled: false, tokensLeft: null, tokensUpdatedAt: null };
+        }
+        if (message.type === "SAVE_KEEPA_KEY") {
+          keepaConnected = true;
+          return { success: true, tokensLeft: 200, refillRate: 5 };
+        }
+        if (message.type === "TEST_KEEPA_CONNECTION") {
+          return { success: true, tokensLeft: 185, refillRate: 5 };
+        }
+        if (message.type === "DISCONNECT_KEEPA") {
+          keepaConnected = false;
+          return { success: true };
+        }
         if (message.type === "ESTIMATE_FEES") {
           // 見本の手数料: 販売手数料は（価格 − ポイント）の見本の割合、FBA配送手数料は 1,000 円以下で安くする。feefail=1 で失敗させる
           await new Promise((r) => setTimeout(r, 400));

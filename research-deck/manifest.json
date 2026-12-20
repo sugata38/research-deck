@@ -60,6 +60,9 @@
     "https://emery-auth.selltana.workers.dev/*",
     "https://sellingpartnerapi-fe.amazon.com/*"
   ],
+  "optional_host_permissions": [
+    "https://api.keepa.com/*"
+  ],
   "side_panel": {
     "default_path": "sidepanel.html"
   }

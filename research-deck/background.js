@@ -7,7 +7,7 @@
 // --- Service WorkerでモジュールをimportScript ---
 // Manifest V3のService Workerではimportが使えないため、
 // importScriptsで読み込む
-importScripts("lib/sp-api-client.js", "lib/sales-estimator.js");
+importScripts("lib/sp-api-client.js", "lib/sales-estimator.js", "lib/keepa-client.js");
 
 // --- インストール・更新時の後片付け ---
 // 公開版で削除したセルタナ連携の設定値が旧バージョンから残っている場合に削除する
@@ -107,6 +107,44 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     return true;
   }
 
+  // Keepa API 連携の状態（設定画面の表示用。API キー本体は返さない）
+  if (message.type === "GET_KEEPA_STATUS") {
+    getKeepaConfig()
+      .then((config) => sendResponse({
+        configured: config.configured,
+        hasPermission: config.hasPermission,
+        enabled: config.enabled,
+        tokensLeft: config.tokensLeft,
+        tokensUpdatedAt: config.tokensUpdatedAt,
+      }))
+      .catch(() => sendResponse({ configured: false, hasPermission: false, enabled: false }));
+    return true;
+  }
+
+  // Keepa API キーの検証と保存（設定画面から）
+  if (message.type === "SAVE_KEEPA_KEY") {
+    saveKeepaApiKey(message.apiKey)
+      .then((info) => sendResponse({ success: true, tokensLeft: info.tokensLeft, refillRate: info.refillRate }))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  // Keepa API の接続と残りトークン数の確認（設定画面から）
+  if (message.type === "TEST_KEEPA_CONNECTION") {
+    testKeepaConnection()
+      .then((info) => sendResponse({ success: true, tokensLeft: info.tokensLeft, refillRate: info.refillRate }))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
+  // Keepa API 連携の解除（設定画面から）
+  if (message.type === "DISCONNECT_KEEPA") {
+    disconnectKeepa()
+      .then(() => sendResponse({ success: true }))
+      .catch((err) => sendResponse({ success: false, error: err.message }));
+    return true;
+  }
+
 });
 
 // ============================================================
@@ -158,10 +196,10 @@ async function handleFetchAmazonData(janCode, asin = null) {
 
   console.log("ResearchDeck: ASIN特定 →", catalogData.asin);
 
-  // --- 4〜6. 価格・出品の内訳・出品可否・同じ JAN の別の ASIN を並行取得 ---
+  // --- 4〜6. 価格・出品の内訳・出品可否・同じ JAN の別の ASIN・Keepa（任意）を並行取得 ---
   // それぞれ独立したAPI呼び出しなので、Promise.allSettledで並行実行
   const { rd_price_mode: priceMode = "cart" } = await chrome.storage.local.get("rd_price_mode");
-  const [pricingResult, offersResult, restrictionsResult, sameJanResult] = await Promise.allSettled([
+  const [pricingResult, offersResult, restrictionsResult, sameJanResult, keepaResult] = await Promise.allSettled([
     // 4. Product Pricing API: カート価格
     getProductPricing(catalogData.asin, accessToken),
     // 4b. Get Item Offers: Amazon 直販・FBA・FBM の最安値
@@ -172,6 +210,8 @@ async function handleFetchAmazonData(janCode, asin = null) {
     catalogData.sameJanItems
       ? Promise.resolve(catalogData.sameJanItems)
       : (catalogData.janCode ? findItemsByJan(catalogData.janCode, accessToken) : Promise.resolve([])),
+    // 6b. Keepa API（任意連携が有効なときだけ実行。未設定時は null）
+    fetchKeepaProduct(catalogData.asin),
   ]);
 
   // --- 価格の取得結果を処理 ---
@@ -287,11 +327,17 @@ async function handleFetchAmazonData(janCode, asin = null) {
     console.log("ResearchDeck: 出品制限情報の取得に失敗しました。原因:", restrictionsResult.reason);
   }
 
-  // --- 8. 月間販売数の推定 ---
-  const salesEstimate = estimateMonthlySales(
+  // --- 8. 月間販売数の推定（第1段階: 実測係数 ＋ 第2段階: Keepa 任意連携） ---
+  const standardEstimate = estimateMonthlySales(
     catalogData.salesRank,
-    catalogData.categoryName
+    catalogData.categoryName,
+    {
+      websiteDisplayGroup: catalogData.websiteDisplayGroup,
+      salesRankType: catalogData.salesRankType,
+    }
   );
+  const keepaData = keepaResult.status === "fulfilled" ? keepaResult.value : null;
+  const salesEstimate = estimateMonthlySalesWithKeepa(keepaData, catalogData, standardEstimate);
 
   // --- 全データをまとめて返却 ---
   return {
@@ -301,6 +347,7 @@ async function handleFetchAmazonData(janCode, asin = null) {
       asin: catalogData.asin,
       title: catalogData.title,
       categoryName: catalogData.categoryName,
+      websiteDisplayGroup: catalogData.websiteDisplayGroup || "",
       janCode: catalogData.janCode || null,
 
       // 価格・手数料
@@ -339,10 +386,18 @@ async function handleFetchAmazonData(janCode, asin = null) {
 
       // ランキング・販売推定
       salesRank: catalogData.salesRank,
+      salesRankType: catalogData.salesRankType || null,
+      salesRankCategory: catalogData.salesRankCategory || "",
       estimatedMonthlySales: salesEstimate.estimatedMonthlySales,
       salesEstimateConfidence: salesEstimate.confidence,
       salesEstimateCategoryUsed: salesEstimate.categoryUsed,
       salesEstimateDefaultCategory: salesEstimate.isDefaultCategory === true,
+      salesEstimateSource: salesEstimate.source || null,
+      salesEstimateIsLowerBound: salesEstimate.isLowerBound === true,
+      salesEstimateExcludedReason: salesEstimate.excludedReason || null,
+      salesEstimateStandard: salesEstimate.standardEstimateValue ?? standardEstimate.estimatedMonthlySales,
+      keepaFallbackReason: salesEstimate.keepaFallbackReason || null,
+      keepaStats: salesEstimate.keepaStats || null,
       hasVariations: catalogData.hasVariations,
     },
   };
