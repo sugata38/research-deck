@@ -28,7 +28,7 @@ class SuperdeliveryProvider extends SuperdeliveryBaseProvider {
     if (!el || typeof el.closest !== "function") return false;
     return Boolean(
       el.closest(
-        'header, footer, nav, menu, #sd-header, .sd-header, #header-fixd-content, ' +
+        'header, footer, nav, menu, #sd-header, .sd-header, ' +
         '#dl-info-area, .product-word-link, #relatedBox, #recommendBox, ' +
         '#btm-recent-chk-common, #cheer-comment-excerpt, #footer-area-common3, ' +
         '[class*="recommend" i]'
@@ -277,8 +277,8 @@ class SuperdeliveryProvider extends SuperdeliveryBaseProvider {
         row1.getAttribute("data-dealer-product-code")
       );
 
-      // 参考上代（オープンプライスは null）
-      const msrpCell = row1.querySelector("td.td-price01");
+      // 参考上代（オープンプライスは null。入れ子の .co-ts-only セルではなく PC 列を優先）
+      const msrpCell = row1.querySelector("td.td-price01.co-pc-only") || row1.querySelector("td.td-price01");
       const msrpText = (msrpCell?.textContent || "").trim();
       const msrpExTax = /オープン/.test(msrpText) ? null : this.parseIntPrice(msrpText);
 

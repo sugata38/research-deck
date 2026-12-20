@@ -25,8 +25,9 @@
 
     const CASES = [
       {
-        name: "1. 単品・ロット15点・10%・オープンプライス（11400932 実ページ構造）",
+        name: "1. 単品・ロット15点・10%・オープンプライス＋実ラッパー #header-fixd-content・.co-ts-only 同居（11400932 / 18967100 実ページ構造）",
         html: `<!DOCTYPE html><html><head><title>NEWクレラップ レギュラー 50mの商品ページ｜卸・仕入れサイト【スーパーデリバリー】</title></head><body>
+          <div id="top"><div id="header-fixd-content" class="wrapper fixed-header">
           <div class="co-pankuzu-list"><a href="/">スーパーデリバリーTOP</a><a href="/p/do/psl/">全てのジャンル</a><a href="/p/do/psl/2000/">生活雑貨</a></div>
           <div id="jsp-tiles-productdetail-c"><div id="product-detail-wrap">
             <div class="product-text-box">
@@ -37,8 +38,9 @@
               <tr class="ts-tr02 product-set-row" data-product-set-code="1" data-stock="50" data-quantity-per-lot="15" data-dealer-product-code="4901422153502" data-stock-connecting="true">
                 <td rowspan="3">S1</td>
                 <td rowspan="3" class="td-set-detail"><div>1ケース（15本）<div class="co-mt3 co-pc-only">（4901422153502）</div><div class="co-fcgray td-jan">JAN：4901422153502</div></div></td>
-                <td class="maker-product-price"><span>参考上代</span></td>
-                <td class="td-price01">オープンプライス</td>
+                <td class="maker-product-price co-pc-only"><span>参考上代</span></td>
+                <td class="td-price01 co-pc-only">オープンプライス</td>
+                <td class="co-ts-only ts-td-col01"><div class="ts-price-wrap"><table><tbody><tr class="maker-wholesale-price"><td class="td-price02">：¥486</td></tr></tbody></table></div></td>
                 <td rowspan="3" class="td-quantities"><input type="text" class="quantity-input" value="0"></td>
               </tr>
               <tr class="co-pc-only">
@@ -50,6 +52,7 @@
                 <td class="maker-wholesale-set-price"><span class="price-unit">¥</span>7,290</td>
               </tr>
             </tbody></table></form></div></div>
+          </div></div>
           </div></div>
         </body></html>`,
         check(d) {
