@@ -377,6 +377,7 @@ function estimateMonthlySalesWithKeepa(keepaData, catalogInfo, standardEstimate)
   }
 
   const keepaStats = {
+    buyBoxEnabled: keepaData.buyBoxEnabled === true,
     monthlySold: keepaData.monthlySold ?? null,
     avg30Rank: keepaData.avg30Rank ?? null,
     avg90Rank: keepaData.avg90Rank ?? null,
@@ -384,8 +385,17 @@ function estimateMonthlySalesWithKeepa(keepaData, catalogInfo, standardEstimate)
     avg90AmazonPrice: keepaData.avg90AmazonPrice ?? null,
     avg30NewPrice: keepaData.avg30NewPrice ?? null,
     avg90NewPrice: keepaData.avg90NewPrice ?? null,
+    avg30BuyBoxPrice: keepaData.avg30BuyBoxPrice ?? null,
+    avg90BuyBoxPrice: keepaData.avg90BuyBoxPrice ?? null,
     amazonInStockRate30: keepaData.amazonInStockRate30 ?? null,
     amazonInStockRate90: keepaData.amazonInStockRate90 ?? null,
+    amazonBuyBoxWinRate90: keepaData.amazonBuyBoxWinRate90 ?? null,
+    buyBoxSellerCount90: keepaData.buyBoxSellerCount90 ?? null,
+    buyBoxTopSellerShare90: keepaData.buyBoxTopSellerShare90 ?? null,
+    buyBoxTopSellerIsAmazon: keepaData.buyBoxTopSellerIsAmazon ?? null,
+    buyBoxOosRate30: keepaData.buyBoxOosRate30 ?? null,
+    buyBoxOosRate90: keepaData.buyBoxOosRate90 ?? null,
+    buyBoxIsUnqualified: keepaData.buyBoxIsUnqualified ?? null,
     avg30NewOfferCount: keepaData.avg30NewOfferCount ?? null,
     avg90NewOfferCount: keepaData.avg90NewOfferCount ?? null,
     drops30: keepaData.drops30 ?? null,

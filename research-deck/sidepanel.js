@@ -661,21 +661,47 @@ function amazonErrorText(amazonData) {
 }
 
 /**
- * Keepa の 30日・90日平均価格（Amazon直販・新品最安値）と直販在庫率のツールチップ属性を作る
+ * Amazon 直販が新品相場より大幅に高値放置（+15% 以上）されているか判定する
+ * 1トークンモード（buybox=1 なし）で高値放置の直販を「カートを奪う直販」と誤認するのを防ぐ
+ */
+function isAmazonDirectOverpriced(amazonData, ks) {
+  if (!ks) return false;
+  const directRef = ks.avg90AmazonPrice > 0 ? ks.avg90AmazonPrice
+    : (ks.avg30AmazonPrice > 0 ? ks.avg30AmazonPrice : null);
+  const marketRef = ks.avg90NewPrice > 0 ? ks.avg90NewPrice
+    : (ks.avg30NewPrice > 0 ? ks.avg30NewPrice
+      : (amazonData && amazonData.amazonPrice > 0 ? amazonData.amazonPrice : null));
+  return Boolean(directRef > 0 && marketRef > 0 && directRef >= marketRef * 1.15);
+}
+
+/**
+ * Keepa の 30日・90日平均価格（カート・Amazon直販・新品最安値）と直販/カート統計のツールチップ属性を作る
  */
 function keepaPriceTipAttr(ks) {
   if (!ks) return "";
   const priceLines = [];
-  const row = (label, direct, newP) => {
+  let hasBuyBoxPrice = false;
+  let hasNewPrice = false;
+  const row = (label, buyBoxP, direct, newP) => {
     const parts = [];
+    if (buyBoxP > 0) {
+      parts.push(`カート ¥${formatNumber(buyBoxP)}`);
+      hasBuyBoxPrice = true;
+    }
     if (direct > 0) parts.push(`直販 ¥${formatNumber(direct)}`);
-    if (newP > 0) parts.push(`新品 ¥${formatNumber(newP)}`);
+    if (newP > 0) {
+      parts.push(`新品 ¥${formatNumber(newP)}`);
+      hasNewPrice = true;
+    }
     if (parts.length > 0) priceLines.push(`${label}: ${parts.join(" / ")}`);
   };
-  row("30日平均", ks.avg30AmazonPrice, ks.avg30NewPrice);
-  row("90日平均", ks.avg90AmazonPrice, ks.avg90NewPrice);
+  row("30日平均", ks.avg30BuyBoxPrice, ks.avg30AmazonPrice, ks.avg30NewPrice);
+  row("90日平均", ks.avg90BuyBoxPrice, ks.avg90AmazonPrice, ks.avg90NewPrice);
 
   const lines = [...priceLines];
+  if (typeof ks.amazonBuyBoxWinRate90 === "number" && ks.amazonBuyBoxWinRate90 >= 0) {
+    lines.push(`Amazonカート取得率(90日): ${ks.amazonBuyBoxWinRate90}%`);
+  }
   const stockParts = [];
   if (typeof ks.amazonInStockRate30 === "number" && ks.amazonInStockRate30 >= 0) {
     stockParts.push(`30日 ${ks.amazonInStockRate30}%`);
@@ -687,12 +713,19 @@ function keepaPriceTipAttr(ks) {
     lines.push(`直販の在庫率: ${stockParts.join(" / ")}`);
   }
   if (lines.length === 0) return "";
-  lines.push(priceLines.length > 0 ? "※Keepa 統計。新品平均は送料別の価格です" : "※Keepa 統計");
+  const note = hasBuyBoxPrice && hasNewPrice
+    ? "※Keepa 統計。カート平均は送料込み、新品平均は送料別です"
+    : hasBuyBoxPrice
+    ? "※Keepa 統計。カート平均は送料込みの価格です"
+    : hasNewPrice
+    ? "※Keepa 統計。新品平均は送料別の価格です"
+    : "※Keepa 統計";
+  lines.push(note);
   return ` data-tip="${escapeHtml(lines.join("\n"))}"`;
 }
 
 /**
- * Keepa の 30日・90日新品出品者数平均（COUNT_NEW）のツールチップ属性を作る
+ * Keepa の 30日・90日新品出品者数平均（COUNT_NEW）およびカート獲得状況のツールチップ属性を作る
  */
 function keepaOfferCountTipAttr(ks) {
   if (!ks) return "";
@@ -703,6 +736,10 @@ function keepaOfferCountTipAttr(ks) {
   if (typeof ks.avg90NewOfferCount === "number" && ks.avg90NewOfferCount >= 0) {
     lines.push(`90日平均: ${formatNumber(ks.avg90NewOfferCount)}人`);
   }
+  if (typeof ks.buyBoxSellerCount90 === "number" && ks.buyBoxSellerCount90 > 0) {
+    const topText = typeof ks.buyBoxTopSellerShare90 === "number" ? `（最多 ${ks.buyBoxTopSellerShare90}%）` : "";
+    lines.push(`90日カート獲得者: ${formatNumber(ks.buyBoxSellerCount90)}人${topText}`);
+  }
   if (lines.length === 0) return "";
   lines.push("※Keepa 統計（新品出品者数の平均）");
   return ` data-tip="${escapeHtml(lines.join("\n"))}"`;
@@ -710,15 +747,19 @@ function keepaOfferCountTipAttr(ks) {
 
 /**
  * 現在の Amazon 価格が Keepa の平均価格より大幅に高いとき（一時高騰の罠）に注意文を返す
- * 送料差での誤報を防ぐため、直販平均を優先し、+25% 以上かつ +1,000円以上の乖離のみ警告する
+ * 送料込みのカート平均を最優先し、未取得時は高値放置でない直販平均→新品平均の順に比較する
+ * +25% 以上かつ +1,000円以上の乖離のみ警告する
  */
 function keepaPriceSurgeAlert(amazonData) {
   const price = amazonData && amazonData.amazonPrice;
   const ks = amazonData && amazonData.keepaStats;
   if (!(price > 0) || !ks) return null;
 
-  const ref = ks.avg90AmazonPrice > 0 ? { price: ks.avg90AmazonPrice, label: "直販 90日平均" }
-    : ks.avg30AmazonPrice > 0 ? { price: ks.avg30AmazonPrice, label: "直販 30日平均" }
+  const directOverpriced = isAmazonDirectOverpriced(amazonData, ks);
+  const ref = ks.avg90BuyBoxPrice > 0 ? { price: ks.avg90BuyBoxPrice, label: "カート 90日平均" }
+    : ks.avg30BuyBoxPrice > 0 ? { price: ks.avg30BuyBoxPrice, label: "カート 30日平均" }
+    : (!directOverpriced && ks.avg90AmazonPrice > 0) ? { price: ks.avg90AmazonPrice, label: "直販 90日平均" }
+    : (!directOverpriced && ks.avg30AmazonPrice > 0) ? { price: ks.avg30AmazonPrice, label: "直販 30日平均" }
     : ks.avg90NewPrice > 0 ? { price: ks.avg90NewPrice, label: "新品 90日平均（送料別）" }
     : ks.avg30NewPrice > 0 ? { price: ks.avg30NewPrice, label: "新品 30日平均（送料別）" }
     : null;
@@ -732,8 +773,9 @@ function keepaPriceSurgeAlert(amazonData) {
 }
 
 /**
- * 現在 Amazon 直販が切れているが、Keepa の過去在庫率が高いとき（直販復活リスク）に注意文を返す
- * Get Item Offers 取得失敗による誤報を防ぐため、FBA/FBM いずれかの現在価格が取れている場合のみ「直販不在」と判定する
+ * 現在 Amazon 直販が切れている（またはカートを取っていない）が、過去に Amazon が強く入っていたとき（直販復活リスク）に注意文を返す
+ * - カート詳細モード（buybox=1）時: 過去90日の Amazon カート取得率 >= 50% で厳密判定（高値放置 0% の誤報を完全に排除）
+ * - 標準モード（1トークン）時: 過去90日（欠損時30日）直販在庫率 >= 50% かつ直販が高値放置（+15%以上）でない場合のみ警告
  */
 function keepaAmazonRestockAlert(amazonData) {
   const ks = amazonData && amazonData.keepaStats;
@@ -742,6 +784,17 @@ function keepaAmazonRestockAlert(amazonData) {
   if (amazonData.amazonDirectPrice > 0 || amazonData.priceSource === "Amazon直販") return null;
   // 出品内訳が取得できていない（FBA・FBM もともに無し）場合は誤報防止のためスキップ
   if (!(amazonData.fbaLowestPrice > 0 || amazonData.fbmLowestPrice > 0)) return null;
+
+  // カート詳細取得済み（buybox=1）のときは、在庫率ではなく実際の Amazon カート取得率で判定する
+  if (typeof ks.amazonBuyBoxWinRate90 === "number" && ks.amazonBuyBoxWinRate90 >= 0) {
+    if (ks.amazonBuyBoxWinRate90 >= 50) {
+      return `現在 Amazon 直販はカートを取っていませんが、Keepa の過去90日の Amazon カート取得率は ${ks.amazonBuyBoxWinRate90}% です。直販が復活してカートを奪われる可能性があるため、仕入れ前に推移を確認してください。`;
+    }
+    return null;
+  }
+
+  // 1トークンモード時は、直販が新品相場より大幅に高値放置されている商品を誤検知から除外する
+  if (isAmazonDirectOverpriced(amazonData, ks)) return null;
 
   const ref = (typeof ks.amazonInStockRate90 === "number" && ks.amazonInStockRate90 >= 0)
     ? { rate: ks.amazonInStockRate90, label: "過去90日" }
@@ -752,6 +805,38 @@ function keepaAmazonRestockAlert(amazonData) {
 
   if (ref.rate >= 50) {
     return `現在 Amazon 直販は切れていますが、Keepa の${ref.label}の直販在庫率は ${ref.rate}% です。直販が復活してカートを奪われる可能性があるため、仕入れ前に推移を確認してください。`;
+  }
+  return null;
+}
+
+/**
+ * 過去90日のカートを Amazon 以外の 1 社が 80% 以上独占しているとき（メーカー直販・相乗り厳禁リスク）に注意文を返す
+ */
+function keepaExclusiveSellerAlert(amazonData) {
+  const ks = amazonData && amazonData.keepaStats;
+  if (!ks) return null;
+  if (ks.buyBoxTopSellerIsAmazon !== false) return null;
+  if (typeof ks.buyBoxTopSellerShare90 !== "number" || ks.buyBoxTopSellerShare90 < 80) return null;
+
+  const countText = (typeof ks.buyBoxSellerCount90 === "number" && ks.buyBoxSellerCount90 > 0)
+    ? `（獲得者 ${formatNumber(ks.buyBoxSellerCount90)}人）`
+    : "";
+  return `過去90日のカート獲得を Amazon 以外の 1 社が ${ks.buyBoxTopSellerShare90}% 独占しています${countText}。メーカー直販や正規代理店の独占商品（相乗りリスク・カートが回りにくい）の可能性があるため、仕入れ前に出品者を確認してください。`;
+}
+
+/**
+ * カート（Buy Box）が長期間または現在消失しているとき（カート剥奪による回転低下リスク）に注意文を返す
+ */
+function keepaBuyBoxLostAlert(amazonData) {
+  const ks = amazonData && amazonData.keepaStats;
+  if (!ks) return null;
+
+  const oos90 = (typeof ks.buyBoxOosRate90 === "number" && ks.buyBoxOosRate90 >= 0) ? ks.buyBoxOosRate90 : null;
+  if (oos90 !== null && oos90 >= 50) {
+    return `過去90日のうち ${oos90}% の期間でカート（Buy Box）が消失しています。カートが取れない商品は売れ行きが大きく落ちるため、仕入れ前に推移を確認してください。`;
+  }
+  if (ks.buyBoxIsUnqualified === true) {
+    return "現在カート（Buy Box）が消失しています。価格高騰などによりカートが外れている可能性があるため、仕入れ前に商品ページと推移を確認してください。";
   }
   return null;
 }
@@ -780,7 +865,7 @@ function keepaOfferSurgeAlert(amazonData) {
 }
 
 /**
- * Amazon の応答の注意（価格だけ取れなかった・手数料が概算・価格の出し方の代わり・一時高騰・直販復活・出品者急増の注意）
+ * Amazon の応答の注意（価格だけ取れなかった・手数料が概算・価格の出し方の代わり・Keepa リスク検知の注意）
  * Amazon のデータそのものを取れなかったとき（error）は、結論の帯の中に出す
  */
 function alertsHtml(amazonData) {
@@ -795,6 +880,10 @@ function alertsHtml(amazonData) {
     if (surgeAlert) alerts.push(escapeHtml(surgeAlert));
     const restockAlert = keepaAmazonRestockAlert(amazonData);
     if (restockAlert) alerts.push(escapeHtml(restockAlert));
+    const exclusiveAlert = keepaExclusiveSellerAlert(amazonData);
+    if (exclusiveAlert) alerts.push(escapeHtml(exclusiveAlert));
+    const buyBoxLostAlert = keepaBuyBoxLostAlert(amazonData);
+    if (buyBoxLostAlert) alerts.push(escapeHtml(buyBoxLostAlert));
     const offerSurgeAlert = keepaOfferSurgeAlert(amazonData);
     if (offerSurgeAlert) alerts.push(escapeHtml(offerSurgeAlert));
   }
@@ -1153,26 +1242,68 @@ function sameJanItemsHtml(items) {
 }
 
 /**
- * Keepa の 30日・90日平均価格（Amazon 直販・新品最安値）。Keepa 未連携やデータ無しのときは出さない
+ * Keepa の 30日・90日平均価格（カート・Amazon 直販・新品最安値）。Keepa 未連携やデータ無しのときは出さない
  */
 function keepaPriceAverageHtml(amazonData) {
   const ks = amazonData && amazonData.keepaStats;
   if (!ks) return "";
-  const formatPeriod = (label, direct, newP) => {
+  let hasBuyBoxPrice = false;
+  const formatPeriod = (label, buyBoxP, direct, newP) => {
     const parts = [];
+    if (buyBoxP > 0) {
+      parts.push(`カート ¥${formatNumber(buyBoxP)}`);
+      hasBuyBoxPrice = true;
+    }
     if (direct > 0) parts.push(`直販 ¥${formatNumber(direct)}`);
     if (newP > 0) parts.push(`新品 ¥${formatNumber(newP)}`);
     return parts.length > 0 ? `${label}: ${parts.join(" / ")}` : "";
   };
   const lines = [
-    formatPeriod("30日", ks.avg30AmazonPrice, ks.avg30NewPrice),
-    formatPeriod("90日", ks.avg90AmazonPrice, ks.avg90NewPrice),
+    formatPeriod("30日", ks.avg30BuyBoxPrice, ks.avg30AmazonPrice, ks.avg30NewPrice),
+    formatPeriod("90日", ks.avg90BuyBoxPrice, ks.avg90AmazonPrice, ks.avg90NewPrice),
   ].filter(Boolean);
   if (lines.length === 0) return "";
+  const tip = hasBuyBoxPrice
+    ? "Keepa から取得した過去 30 日・90 日の平均価格です。カート平均は送料込み、新品最安値は送料別の価格です。現在の価格が一時的に高騰していないかの目安に使えます"
+    : "Keepa から取得した過去 30 日・90 日の平均価格です。新品最安値は送料別の価格です。現在の価格が一時的に高騰していないかの目安に使えます";
   return `
         <div class="rd-r">
-          <span class="rd-k" data-tip="Keepa から取得した過去 30 日・90 日の平均価格です。新品最安値は送料別の価格です。現在の価格が一時的に高騰していないかの目安に使えます">価格の平均（Keepa）</span>
+          <span class="rd-k" data-tip="${escapeHtml(tip)}">価格の平均（Keepa）</span>
           <span class="rd-v">${lines.map((l) => escapeHtml(l)).join("<br>")}</span>
+        </div>`;
+}
+
+/**
+ * Keepa の 90日カート（Buy Box）獲得状況（Amazon取得率・獲得者数・最多獲得率・消失率）。buybox=1 取得時のみ表示
+ */
+function keepaBuyBoxShareHtml(amazonData) {
+  const ks = amazonData && amazonData.keepaStats;
+  if (!ks) return "";
+  const parts = [];
+  if (typeof ks.amazonBuyBoxWinRate90 === "number" && ks.amazonBuyBoxWinRate90 >= 0) {
+    parts.push(`Amazon ${ks.amazonBuyBoxWinRate90}%`);
+  }
+  if (typeof ks.buyBoxSellerCount90 === "number" && ks.buyBoxSellerCount90 > 0) {
+    parts.push(`獲得者 ${formatNumber(ks.buyBoxSellerCount90)}人`);
+  }
+  if (typeof ks.buyBoxTopSellerShare90 === "number" && ks.buyBoxTopSellerShare90 >= 0) {
+    parts.push(`最多 ${ks.buyBoxTopSellerShare90}%`);
+  }
+  if (typeof ks.buyBoxOosRate90 === "number" && ks.buyBoxOosRate90 >= 20) {
+    parts.push(`消失 ${ks.buyBoxOosRate90}%`);
+  }
+  if (parts.length === 0) return "";
+
+  const tipParts = [
+    "Keepa から取得した過去 90 日のカート（Buy Box）獲得状況です。Amazon の取得率が高い商品は直販復活に、Amazon 以外の 1 社が 80% 以上独占している商品はメーカー直販や相乗りリスクに注意してください。",
+  ];
+  if (typeof ks.buyBoxOosRate90 === "number" && ks.buyBoxOosRate90 >= 0) {
+    tipParts.push(`過去90日のカート消失率: ${ks.buyBoxOosRate90}%`);
+  }
+  return `
+        <div class="rd-r">
+          <span class="rd-k" data-tip="${escapeHtml(tipParts.join("\n"))}">カート獲得（Keepa 90日）</span>
+          <span class="rd-v">${escapeHtml(parts.join(" / "))}</span>
         </div>`;
 }
 
@@ -1192,7 +1323,7 @@ function keepaAmazonInStockHtml(amazonData) {
   if (parts.length === 0) return "";
   return `
         <div class="rd-r">
-          <span class="rd-k" data-tip="Keepa から取得した過去 30 日・90 日に Amazon 直販が出品していた割合です。現在直販が切れていても在庫率が高い商品は、直販が復活してカートを奪われることがあります">直販の在庫率（Keepa）</span>
+          <span class="rd-k" data-tip="Keepa から取得した過去 30 日・90 日に Amazon 直販が出品していた割合です。高値で出品し続けているだけのこともあるため、カート獲得率と合わせて確認してください">直販の在庫率（Keepa）</span>
           <span class="rd-v">${escapeHtml(parts.join(" / "))}</span>
         </div>`;
 }
@@ -1219,7 +1350,7 @@ function keepaOfferCountAverageHtml(amazonData) {
 }
 
 /**
- * 詳しいこと（カテゴリ・出品の内訳・価格の平均・直販在庫率・出品者数の平均・同じ JAN の別 ASIN）。たためる
+ * 詳しいこと（カテゴリ・出品の内訳・価格の平均・カート獲得・直販在庫率・出品者数の平均・同じ JAN の別 ASIN）。たためる
  */
 function detailsHtml(amazonData) {
   return `
@@ -1229,6 +1360,7 @@ function detailsHtml(amazonData) {
         <div class="rd-r"><span class="rd-k">カテゴリ</span><span class="rd-v">${escapeHtml(amazonData.categoryName || "---")}</span></div>
         ${offerBreakdownHtml(amazonData)}
         ${keepaPriceAverageHtml(amazonData)}
+        ${keepaBuyBoxShareHtml(amazonData)}
         ${keepaAmazonInStockHtml(amazonData)}
         ${keepaOfferCountAverageHtml(amazonData)}
         ${sameJanItemsHtml(amazonData.sameJanItems)}

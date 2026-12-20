@@ -7,10 +7,11 @@
 const KEEPA_API_ORIGIN = "https://api.keepa.com/*";
 const KEEPA_API_BASE = "https://api.keepa.com";
 const KEEPA_DOMAIN_JP = 5; // Amazon.co.jp
+const KEEPA_AMAZON_JP_SELLER_ID = "AN1VRQENFRJN5"; // Amazon.co.jp 直販の出品者 ID
 const KEEPA_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6時間キャッシュ（トークン重複消費の防止）
 const KEEPA_CACHE_MAX_ENTRIES = 200;
 const KEEPA_TIMEOUT_MS = 8000;
-const KEEPA_SESSION_CACHE_KEY = "keepa_product_cache_v3";
+const KEEPA_SESSION_CACHE_KEY = "keepa_product_cache_v4";
 const KEEPA_KEY_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
 // Service Worker メモリ内キャッシュ（storage.session の読み書き回数を減らす）
@@ -38,7 +39,7 @@ async function hasKeepaHostPermission() {
  */
 async function getKeepaConfig() {
   const [stored, hasPermission] = await Promise.all([
-    chrome.storage.local.get(["keepa_api_key", "keepa_tokens_left", "keepa_tokens_updated_at"]),
+    chrome.storage.local.get(["keepa_api_key", "keepa_tokens_left", "keepa_tokens_updated_at", "keepa_include_buybox"]),
     hasKeepaHostPermission(),
   ]);
   const apiKey = normalizeKeepaApiKey(stored.keepa_api_key);
@@ -47,6 +48,7 @@ async function getKeepaConfig() {
     hasPermission,
     enabled: Boolean(apiKey && hasPermission),
     apiKey,
+    includeBuyBox: stored.keepa_include_buybox === true,
     tokensLeft: typeof stored.keepa_tokens_left === "number" ? stored.keepa_tokens_left : null,
     tokensUpdatedAt: stored.keepa_tokens_updated_at || null,
   };
@@ -152,6 +154,7 @@ async function disconnectKeepa() {
     "keepa_api_key",
     "keepa_tokens_left",
     "keepa_tokens_updated_at",
+    "keepa_include_buybox",
   ]);
   await clearKeepaCache();
 }
@@ -212,7 +215,59 @@ async function writeKeepaCache(asin, data) {
 }
 
 /**
- * Keepa Product API から軽量な統計データだけを取得する（1 ASIN = 1 トークン、history=0&stats=90）
+ * Keepa の stats.buyBoxStats（過去90日の出品者別カート獲得統計）を要約する
+ * @param {Object|null|undefined} buyBoxStats
+ * @returns {{ amazonBuyBoxWinRate90: number|null, buyBoxSellerCount90: number|null, buyBoxTopSellerShare90: number|null, buyBoxTopSellerIsAmazon: boolean|null }}
+ */
+function parseKeepaBuyBoxStats(buyBoxStats) {
+  if (!buyBoxStats || typeof buyBoxStats !== "object") {
+    return {
+      amazonBuyBoxWinRate90: null,
+      buyBoxSellerCount90: null,
+      buyBoxTopSellerShare90: null,
+      buyBoxTopSellerIsAmazon: null,
+    };
+  }
+
+  // "-1"（カートなし）・"-2"（不明）などの特殊キーを除外して有効な出品者だけを集計する
+  const entries = [];
+  for (const [sellerId, stat] of Object.entries(buyBoxStats)) {
+    if (!sellerId || sellerId === "-1" || sellerId === "-2" || !stat || typeof stat !== "object") continue;
+    const rawPct = typeof stat.percentageWon === "number"
+      ? stat.percentageWon
+      : (typeof stat.percentage === "number" ? stat.percentage : null);
+    if (rawPct === null || rawPct < 0) continue;
+    entries.push({ sellerId, pct: Math.min(100, Math.max(0, rawPct)) });
+  }
+
+  if (entries.length === 0) {
+    return {
+      amazonBuyBoxWinRate90: null,
+      buyBoxSellerCount90: null,
+      buyBoxTopSellerShare90: null,
+      buyBoxTopSellerIsAmazon: null,
+    };
+  }
+
+  const amazonEntry = entries.find((e) => e.sellerId === KEEPA_AMAZON_JP_SELLER_ID);
+  let top = entries[0];
+  for (const e of entries) {
+    if (e.pct > top.pct) top = e;
+  }
+
+  return {
+    // 有効なカート獲得記録があるのに Amazon が含まれない場合は 0% として扱う
+    amazonBuyBoxWinRate90: amazonEntry ? Math.round(amazonEntry.pct) : 0,
+    buyBoxSellerCount90: entries.length,
+    buyBoxTopSellerShare90: Math.round(top.pct),
+    buyBoxTopSellerIsAmazon: top.sellerId === KEEPA_AMAZON_JP_SELLER_ID,
+  };
+}
+
+/**
+ * Keepa Product API から軽量な統計データだけを取得する
+ * - 標準モード（デフォルト）: 1 ASIN = 1 トークン（history=0&stats=90）
+ * - カート詳細モード（設定で ON）: 1 ASIN = 3 トークン（history=0&stats=90&buybox=1）
  * 未設定時は null を返す。トークン切れ・通信エラー時は例外を投げず { ok: false, reason } を返し、
  * 呼び出し側で第1段階の標準推定へ自動フォールバックする。
  *
@@ -226,20 +281,25 @@ async function fetchKeepaProduct(asin) {
   const config = await getKeepaConfig();
   if (!config.enabled) return null;
 
+  const includeBuyBox = config.includeBuyBox === true;
+  // 標準（1トークン）とカート詳細（3トークン）でキャッシュを分け、設定切替時に即座に反映されるようにする
+  const cacheKey = `${normalizedAsin}:${includeBuyBox ? "bb1" : "bb0"}`;
+
   // 1. 6時間キャッシュを確認
-  const cached = await readKeepaCache(normalizedAsin);
+  const cached = await readKeepaCache(cacheKey);
   if (cached) {
-    console.log(`ResearchDeck: Keepa キャッシュを使用しました (${normalizedAsin})`);
+    console.log(`ResearchDeck: Keepa キャッシュを使用しました (${cacheKey})`);
     return { ...cached, fromCache: true };
   }
 
-  // 2. 同じ ASIN の同時リクエストをまとめる
-  if (keepaInFlight.has(normalizedAsin)) {
-    return keepaInFlight.get(normalizedAsin);
+  // 2. 同じ ASIN・同じモードの同時リクエストをまとめる
+  if (keepaInFlight.has(cacheKey)) {
+    return keepaInFlight.get(cacheKey);
   }
 
   const requestPromise = (async () => {
-    const url = `${KEEPA_API_BASE}/product?key=${encodeURIComponent(config.apiKey)}&domain=${KEEPA_DOMAIN_JP}&asin=${encodeURIComponent(normalizedAsin)}&history=0&stats=90`;
+    const buyboxParam = includeBuyBox ? "&buybox=1" : "";
+    const url = `${KEEPA_API_BASE}/product?key=${encodeURIComponent(config.apiKey)}&domain=${KEEPA_DOMAIN_JP}&asin=${encodeURIComponent(normalizedAsin)}&history=0&stats=90${buyboxParam}`;
     let response;
     try {
       response = await keepaFetchWithTimeout(url);
@@ -284,18 +344,32 @@ async function fetchKeepaProduct(asin) {
     const stats = product.stats || {};
     const pickStat = (arr, idx) => (Array.isArray(arr) && typeof arr[idx] === "number" && arr[idx] > 0 ? Math.round(arr[idx]) : null);
     const pickNonNegativeInt = (arr, idx) => (Array.isArray(arr) && typeof arr[idx] === "number" && arr[idx] >= 0 ? Math.round(arr[idx]) : null);
-    // Keepa の outOfStockPercentage30/90 は在庫切れ率（0〜100、-1=データ不足）のため、
-    // 呼び出し側での逆転ミスを防ぐ目的で「直販在庫率（100 - 欠品率）」へ変換して保持する
-    const pickInStockRate = (arr, idx) => (
+    const pickPercent = (arr, idx) => (
       Array.isArray(arr) && typeof arr[idx] === "number" && arr[idx] >= 0 && arr[idx] <= 100
-        ? Math.round(100 - arr[idx])
+        ? Math.round(arr[idx])
         : null
     );
+    // Keepa の outOfStockPercentage30/90 は在庫切れ率（0〜100、-1=データ不足）のため、
+    // 呼び出し側での逆転ミスを防ぐ目的で「直販在庫率（100 - 欠品率）」へ変換して保持する
+    const pickInStockRate = (arr, idx) => {
+      const oos = pickPercent(arr, idx);
+      return oos === null ? null : (100 - oos);
+    };
+
+    const buyBoxSummary = includeBuyBox
+      ? parseKeepaBuyBoxStats(stats.buyBoxStats)
+      : {
+          amazonBuyBoxWinRate90: null,
+          buyBoxSellerCount90: null,
+          buyBoxTopSellerShare90: null,
+          buyBoxTopSellerIsAmazon: null,
+        };
 
     // Keepa の domain=5（日本）は価格が 1 円単位の整数。
-    // インデックス: 0 = Amazon直販, 1 = 新品最安値（送料別）, 3 = 大分類ランキング, 11 = 新品出品者数（COUNT_NEW）
+    // インデックス: 0 = Amazon直販, 1 = 新品最安値（送料別）, 3 = 大分類ランキング, 11 = 新品出品者数（COUNT_NEW）, 18 = カート価格（BUY_BOX_SHIPPING・送料込み）
     const extracted = {
       ok: true,
+      buyBoxEnabled: includeBuyBox,
       monthlySold: typeof product.monthlySold === "number" && product.monthlySold > 0 ? product.monthlySold : null,
       avg30Rank: pickStat(stats.avg30, 3),
       avg90Rank: pickStat(stats.avg90, 3),
@@ -303,9 +377,21 @@ async function fetchKeepaProduct(asin) {
       avg90AmazonPrice: pickStat(stats.avg90, 0),
       avg30NewPrice: pickStat(stats.avg30, 1),
       avg90NewPrice: pickStat(stats.avg90, 1),
+      // 送料込みカート価格の 30日・90日平均（buybox=1 時のみ）
+      avg30BuyBoxPrice: includeBuyBox ? pickStat(stats.avg30, 18) : null,
+      avg90BuyBoxPrice: includeBuyBox ? pickStat(stats.avg90, 18) : null,
       // Amazon 直販の過去 30日・90日在庫率（%）。0%〜100%（0% も有効値）
       amazonInStockRate30: pickInStockRate(stats.outOfStockPercentage30, 0),
       amazonInStockRate90: pickInStockRate(stats.outOfStockPercentage90, 0),
+      // カート獲得統計（buybox=1 時のみ: Amazon取得率・獲得者数・最多獲得率・最多がAmazonか）
+      amazonBuyBoxWinRate90: buyBoxSummary.amazonBuyBoxWinRate90,
+      buyBoxSellerCount90: buyBoxSummary.buyBoxSellerCount90,
+      buyBoxTopSellerShare90: buyBoxSummary.buyBoxTopSellerShare90,
+      buyBoxTopSellerIsAmazon: buyBoxSummary.buyBoxTopSellerIsAmazon,
+      // カート消失率（buybox=1 時のみ: 過去30日/90日にカートが消えていた割合、および現在カート剥奪中フラグ）
+      buyBoxOosRate30: includeBuyBox ? pickPercent(stats.outOfStockPercentage30, 18) : null,
+      buyBoxOosRate90: includeBuyBox ? pickPercent(stats.outOfStockPercentage90, 18) : null,
+      buyBoxIsUnqualified: includeBuyBox && typeof stats.buyBoxIsUnqualified === "boolean" ? stats.buyBoxIsUnqualified : null,
       // 新品出品者数（COUNT_NEW）の過去 30日・90日平均（人）。0人も有効値
       avg30NewOfferCount: pickNonNegativeInt(stats.avg30, 11),
       avg90NewOfferCount: pickNonNegativeInt(stats.avg90, 11),
@@ -316,12 +402,12 @@ async function fetchKeepaProduct(asin) {
       fromCache: false,
     };
 
-    await writeKeepaCache(normalizedAsin, extracted);
+    await writeKeepaCache(cacheKey, extracted);
     return extracted;
   })().finally(() => {
-    keepaInFlight.delete(normalizedAsin);
+    keepaInFlight.delete(cacheKey);
   });
 
-  keepaInFlight.set(normalizedAsin, requestPromise);
+  keepaInFlight.set(cacheKey, requestPromise);
   return requestPromise;
 }

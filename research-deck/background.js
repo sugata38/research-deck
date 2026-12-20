@@ -114,10 +114,11 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         configured: config.configured,
         hasPermission: config.hasPermission,
         enabled: config.enabled,
+        includeBuyBox: config.includeBuyBox,
         tokensLeft: config.tokensLeft,
         tokensUpdatedAt: config.tokensUpdatedAt,
       }))
-      .catch(() => sendResponse({ configured: false, hasPermission: false, enabled: false }));
+      .catch(() => sendResponse({ configured: false, hasPermission: false, enabled: false, includeBuyBox: false }));
     return true;
   }
 

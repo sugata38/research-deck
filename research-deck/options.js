@@ -202,6 +202,24 @@ const keepaDisconnectRow = document.getElementById("rd-keepa-disconnect-row");
 const keepaDisconnectBtn = document.getElementById("rd-keepa-disconnect-btn");
 const keepaDisconnectHint = document.getElementById("rd-keepa-disconnect-hint");
 const keepaStatusDiv = document.getElementById("rd-keepa-status");
+const keepaModeRadios = document.querySelectorAll('input[name="rd-keepa-mode"]');
+const keepaModeSaved = document.getElementById("rd-keepa-mode-saved");
+
+chrome.storage.local.get("keepa_include_buybox").then(({ keepa_include_buybox: includeBuyBox }) => {
+  const mode = includeBuyBox === true ? "buybox" : "standard";
+  keepaModeRadios.forEach((radio) => { radio.checked = radio.value === mode; });
+});
+
+keepaModeRadios.forEach((radio) => {
+  radio.addEventListener("change", async () => {
+    if (!radio.checked) return;
+    await chrome.storage.local.set({ keepa_include_buybox: radio.value === "buybox" });
+    if (keepaModeSaved) {
+      keepaModeSaved.hidden = false;
+      setTimeout(() => { keepaModeSaved.hidden = true; }, 2000);
+    }
+  });
+});
 
 function showKeepaStatus(message, type) {
   if (!keepaStatusDiv) return;
@@ -334,6 +352,7 @@ if (keepaDisconnectBtn) {
         // すでに権限が無い場合は無視
       }
       keepaKeyInput.value = "";
+      keepaModeRadios.forEach((radio) => { radio.checked = radio.value === "standard"; });
       showKeepaStatus("Keepa 連携を解除しました。", "success");
     } catch (err) {
       showKeepaStatus(`解除できませんでした: ${err.message}`, "error");

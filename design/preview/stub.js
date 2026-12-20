@@ -178,6 +178,31 @@ const SCENARIOS = {
       hasVariations: false,
     },
   },
+  // Keepa 連携（カート詳細 3トークン）: 独占セラー（94%）＋カート消失（62%）＋送料込みカート平均
+  keepabuybox: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】見本 メーカー専売 プロテイン 1kg",
+    shopData: { janCode: "4900000000030", price: 3280, points: 32, rawPoints: 32, coupon: 0, pointRate: 2, extraPointRate: 5, netCost: 3067 },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B0KEEPABBOX", title: "見本 メーカー専売 プロテイン 1kg（独占セラー・カート消失）", categoryName: "ドラッグストア", janCode: "4900000000030",
+      amazonPrice: 4980, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 4980, fbmLowestPrice: 5200,
+      payout: 4030, referralFee: 498, fbaFulfillmentFee: 434, monthlyStorageFee: 18, totalFees: 950,
+      numberOfNewOffers: 3, salesRank: 2800, salesRankType: "displayGroup", salesRankCategory: "ドラッグストア",
+      estimatedMonthlySales: 400, salesEstimateConfidence: "", salesEstimateSource: "keepa_monthly_sold", salesEstimateIsLowerBound: true,
+      salesEstimateStandard: 460,
+      keepaStats: {
+        buyBoxEnabled: true,
+        monthlySold: 400, avg30Rank: 2950, avg90Rank: 3100,
+        avg30BuyBoxPrice: 4880, avg90BuyBoxPrice: 4850,
+        avg30AmazonPrice: null, avg90AmazonPrice: null, avg30NewPrice: 4820, avg90NewPrice: 4800,
+        amazonInStockRate30: 0, amazonInStockRate90: 0,
+        amazonBuyBoxWinRate90: 0, buyBoxSellerCount90: 2, buyBoxTopSellerShare90: 94, buyBoxTopSellerIsAmazon: false,
+        buyBoxOosRate30: 55, buyBoxOosRate90: 62, buyBoxIsUnqualified: false,
+        avg30NewOfferCount: 3, avg90NewOfferCount: 2,
+        drops30: 42, drops90: 120, fromCache: false,
+      },
+      hasVariations: false,
+    },
+  },
   // 商品ページではない
   empty: null,
 };

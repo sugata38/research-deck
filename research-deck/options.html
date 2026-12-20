@@ -92,7 +92,17 @@
       <div class="rd-form-group">
         <label class="rd-form-label" for="rd-keepa-key-input">Keepa API キー</label>
         <input type="password" id="rd-keepa-key-input" class="rd-keepa-input" placeholder="Keepa の API キーを貼り付け" autocomplete="off" spellcheck="false" maxlength="128">
-        <span class="rd-form-hint">API キーはこのブラウザの拡張機能の保存領域にだけ保存され、中継サーバーには送りません。1 商品の取得につき 1 トークンを消費します（同じ ASIN は 6 時間キャッシュして重複消費を防ぎます）。</span>
+        <span class="rd-form-hint">API キーはこのブラウザの拡張機能の保存領域にだけ保存され、中継サーバーには送りません。同じ ASIN は 6 時間キャッシュして重複消費を防ぎます。</span>
+      </div>
+
+      <div class="rd-form-group">
+        <span class="rd-form-label" id="rd-keepa-mode-label">取得するデータの範囲</span>
+        <div class="rd-segment" role="radiogroup" aria-labelledby="rd-keepa-mode-label">
+          <label><input type="radio" name="rd-keepa-mode" value="standard"><span>標準（1トークン）</span></label>
+          <label><input type="radio" name="rd-keepa-mode" value="buybox"><span>カート詳細あり（3トークン）</span></label>
+        </div>
+        <span class="rd-form-hint">「カート詳細あり」を選ぶと、1 商品あたり +2 トークン（計 3 トークン）で過去 90 日の Amazon カート取得率・獲得者数・最多獲得率（独占セラー検知）・送料込みカート平均価格・カート消失リスクも取得します。次に商品ページを開いたときから反映されます。</span>
+        <span id="rd-keepa-mode-saved" class="rd-form-hint rd-saved-note" hidden>保存しました</span>
       </div>
 
       <div class="rd-form-actions">
