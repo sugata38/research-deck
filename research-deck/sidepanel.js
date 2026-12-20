@@ -453,7 +453,7 @@ function verdictHtml(shopData, amazonData) {
         <div class="rd-badges">${getListingStatusBadge(amazonData)}${variationBadge}</div>
       </div>
       <div class="rd-grid3">
-        <div class="rd-kv"><div class="rd-k">Amazon価格</div>${priceCellHtml(amazonData)}</div>
+        <div class="rd-kv"><div class="rd-k"${keepaPriceTipAttr(amazonData.keepaStats)}>Amazon価格</div>${priceCellHtml(amazonData)}</div>
         <div class="rd-kv"><div class="rd-k">実質仕入れ値</div><div class="rd-v" id="rd-amazon-net-cost">${formatYen(shopData.netCost)}</div></div>
         <div class="rd-kv"><div class="rd-k" data-tip="Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料と、ポイント（出品者負担）を引いた額です">入金額</div><div class="rd-v" id="rd-amazon-payout">${amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---"}</div></div>
         <div class="rd-kv"><div class="rd-k">月間販売の目安</div>${salesHtml}</div>
@@ -661,7 +661,49 @@ function amazonErrorText(amazonData) {
 }
 
 /**
- * Amazon の応答の注意（価格だけ取れなかった・手数料が概算・価格の出し方の代わり）
+ * Keepa の 30日・90日平均価格（Amazon直販・新品最安値）のツールチップ属性を作る
+ */
+function keepaPriceTipAttr(ks) {
+  if (!ks) return "";
+  const lines = [];
+  const row = (label, direct, newP) => {
+    const parts = [];
+    if (direct > 0) parts.push(`直販 ¥${formatNumber(direct)}`);
+    if (newP > 0) parts.push(`新品 ¥${formatNumber(newP)}`);
+    if (parts.length > 0) lines.push(`${label}: ${parts.join(" / ")}`);
+  };
+  row("30日平均", ks.avg30AmazonPrice, ks.avg30NewPrice);
+  row("90日平均", ks.avg90AmazonPrice, ks.avg90NewPrice);
+  if (lines.length === 0) return "";
+  lines.push("※Keepa 統計。新品平均は送料別の価格です");
+  return ` data-tip="${escapeHtml(lines.join("\n"))}"`;
+}
+
+/**
+ * 現在の Amazon 価格が Keepa の平均価格より大幅に高いとき（一時高騰の罠）に注意文を返す
+ * 送料差での誤報を防ぐため、直販平均を優先し、+25% 以上かつ +1,000円以上の乖離のみ警告する
+ */
+function keepaPriceSurgeAlert(amazonData) {
+  const price = amazonData && amazonData.amazonPrice;
+  const ks = amazonData && amazonData.keepaStats;
+  if (!(price > 0) || !ks) return null;
+
+  const ref = ks.avg90AmazonPrice > 0 ? { price: ks.avg90AmazonPrice, label: "直販 90日平均" }
+    : ks.avg30AmazonPrice > 0 ? { price: ks.avg30AmazonPrice, label: "直販 30日平均" }
+    : ks.avg90NewPrice > 0 ? { price: ks.avg90NewPrice, label: "新品 90日平均（送料別）" }
+    : ks.avg30NewPrice > 0 ? { price: ks.avg30NewPrice, label: "新品 30日平均（送料別）" }
+    : null;
+  if (!ref) return null;
+
+  const diff = price - ref.price;
+  if (diff >= 1000 && price >= ref.price * 1.25) {
+    return `現在のAmazon価格（¥${formatNumber(price)}）は、Keepa の${ref.label}（¥${formatNumber(ref.price)}）より大幅に高くなっています。一時的な高騰の可能性があるため、仕入れ前に価格推移を確認してください。`;
+  }
+  return null;
+}
+
+/**
+ * Amazon の応答の注意（価格だけ取れなかった・手数料が概算・価格の出し方の代わり・一時高騰の注意）
  * Amazon のデータそのものを取れなかったとき（error）は、結論の帯の中に出す
  */
 function alertsHtml(amazonData) {
@@ -671,6 +713,8 @@ function alertsHtml(amazonData) {
   // 手数料を取得できず概算にしたときの警告（利益が多めに見えるのを防ぐ）
   if (amazonData.feesError) alerts.push(escapeHtml(amazonData.feesError));
   if (amazonData.priceFallbackNote) alerts.push(escapeHtml(amazonData.priceFallbackNote));
+  const surgeAlert = !amazonData.error ? keepaPriceSurgeAlert(amazonData) : null;
+  if (surgeAlert) alerts.push(escapeHtml(surgeAlert));
   return alerts.map((text) => `<div class="rd-alert" role="status">${text}</div>`).join("");
 }
 
@@ -1026,7 +1070,31 @@ function sameJanItemsHtml(items) {
 }
 
 /**
- * 詳しいこと（カテゴリ・出品の内訳・同じ JAN の別 ASIN）。たためる
+ * Keepa の 30日・90日平均価格（Amazon 直販・新品最安値）。Keepa 未連携やデータ無しのときは出さない
+ */
+function keepaPriceAverageHtml(amazonData) {
+  const ks = amazonData && amazonData.keepaStats;
+  if (!ks) return "";
+  const formatPeriod = (label, direct, newP) => {
+    const parts = [];
+    if (direct > 0) parts.push(`直販 ¥${formatNumber(direct)}`);
+    if (newP > 0) parts.push(`新品 ¥${formatNumber(newP)}`);
+    return parts.length > 0 ? `${label}: ${parts.join(" / ")}` : "";
+  };
+  const lines = [
+    formatPeriod("30日", ks.avg30AmazonPrice, ks.avg30NewPrice),
+    formatPeriod("90日", ks.avg90AmazonPrice, ks.avg90NewPrice),
+  ].filter(Boolean);
+  if (lines.length === 0) return "";
+  return `
+        <div class="rd-r">
+          <span class="rd-k" data-tip="Keepa から取得した過去 30 日・90 日の平均価格です。新品最安値は送料別の価格です。現在の価格が一時的に高騰していないかの目安に使えます">価格の平均（Keepa）</span>
+          <span class="rd-v">${lines.map((l) => escapeHtml(l)).join("<br>")}</span>
+        </div>`;
+}
+
+/**
+ * 詳しいこと（カテゴリ・出品の内訳・価格の平均・同じ JAN の別 ASIN）。たためる
  */
 function detailsHtml(amazonData) {
   return `
@@ -1035,6 +1103,7 @@ function detailsHtml(amazonData) {
       <section class="rd-sec rd-rows">
         <div class="rd-r"><span class="rd-k">カテゴリ</span><span class="rd-v">${escapeHtml(amazonData.categoryName || "---")}</span></div>
         ${offerBreakdownHtml(amazonData)}
+        ${keepaPriceAverageHtml(amazonData)}
         ${sameJanItemsHtml(amazonData.sameJanItems)}
       </section>
     </details>`;

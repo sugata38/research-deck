@@ -107,7 +107,11 @@ const SCENARIOS = {
       numberOfNewOffers: 11, salesRank: 8420, salesRankType: "displayGroup", salesRankCategory: "ビューティー",
       estimatedMonthlySales: 300, salesEstimateConfidence: "", salesEstimateSource: "keepa_monthly_sold", salesEstimateIsLowerBound: true,
       salesEstimateStandard: 340,
-      keepaStats: { monthlySold: 300, avg30Rank: 8120, avg90Rank: 9010, drops30: 36, drops90: 104, fromCache: false },
+      keepaStats: {
+        monthlySold: 300, avg30Rank: 8120, avg90Rank: 9010,
+        avg30AmazonPrice: 3380, avg90AmazonPrice: 3350, avg30NewPrice: 3420, avg90NewPrice: 3390,
+        drops30: 36, drops90: 104, fromCache: false,
+      },
       hasVariations: false,
     },
   },
@@ -121,7 +125,29 @@ const SCENARIOS = {
       numberOfNewOffers: 3, salesRank: 74200, salesRankType: "displayGroup", salesRankCategory: "家電＆カメラ",
       estimatedMonthlySales: 18, salesEstimateConfidence: "下位", salesEstimateSource: "keepa_stats", salesEstimateIsLowerBound: false,
       salesEstimateStandard: 16,
-      keepaStats: { monthlySold: null, avg30Rank: 71500, avg90Rank: 78000, drops30: 6, drops90: 17, fromCache: true },
+      keepaStats: {
+        monthlySold: null, avg30Rank: 71500, avg90Rank: 78000,
+        avg30AmazonPrice: 1890, avg90AmazonPrice: 1850, avg30NewPrice: 1820, avg90NewPrice: 1800,
+        drops30: 6, drops90: 17, fromCache: true,
+      },
+      hasVariations: false,
+    },
+  },
+  // Keepa 連携: 一時高騰の注意が出る見本（現在 ¥4,980 / 直販 90日平均 ¥2,980）
+  keepasurge: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】見本 限定ボードゲーム",
+    shopData: { janCode: "4900000000030", price: 3200, points: 32, rawPoints: 32, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 3168 },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B0KEEPASURG", title: "見本 限定ボードゲーム（一時高騰の注意）", categoryName: "おもちゃ", janCode: "4900000000030",
+      amazonPrice: 4980, payout: 3980, referralFee: 548, fbaFulfillmentFee: 434, monthlyStorageFee: 18, totalFees: 1000,
+      numberOfNewOffers: 2, salesRank: 4200, salesRankType: "displayGroup", salesRankCategory: "おもちゃ",
+      estimatedMonthlySales: 100, salesEstimateConfidence: "", salesEstimateSource: "keepa_monthly_sold", salesEstimateIsLowerBound: true,
+      salesEstimateStandard: 210,
+      keepaStats: {
+        monthlySold: 100, avg30Rank: 4800, avg90Rank: 5100,
+        avg30AmazonPrice: 3180, avg90AmazonPrice: 2980, avg30NewPrice: 3250, avg90NewPrice: 3050,
+        drops30: 28, drops90: 84, fromCache: false,
+      },
       hasVariations: false,
     },
   },

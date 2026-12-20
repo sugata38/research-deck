@@ -22,7 +22,7 @@ ResearchDeck が通信する相手、送る情報、保存する情報、使う�
 | 中継サーバー `/researchdeck/invite` | `sp-api-client.js` `verifyInviteCode()` | 招待コード | 連携の前に、招待コードが有効か確かめる |
 | 中継サーバー `/researchdeck/token` | `sp-api-client.js` `fetchAccessToken()`（送るのは中の `requestAccessToken()`。同時に頼まれても1回にまとめる） | 出品者のリフレッシュトークンと招待コード | 1時間有効のアクセストークンに換える |
 | SP-API | `sp-api-client.js` `spApiRequest()`（`spApiGet()` / `spApiPost()` から呼ぶ） | 下の表のとおり | Amazon の商品情報・価格・手数料・出品の可否を取る |
-| Keepa API（任意・許可時のみ） `/token`、`/product` | `keepa-client.js` `checkKeepaToken()`、`fetchKeepaProduct()` | 利用者の Keepa API キーと ASIN（`domain=5&history=0&stats=90`） | 接続・残トークン確認、および Amazon 公式購入数・30日平均ランキング・順位変動回数の取得 |
+| Keepa API（任意・許可時のみ） `/token`、`/product` | `keepa-client.js` `checkKeepaToken()`、`fetchKeepaProduct()` | 利用者の Keepa API キーと ASIN（`domain=5&history=0&stats=90`） | 接続・残トークン確認、および Amazon 公式購入数・30日/90日平均価格・平均ランキング・順位変動回数の取得 |
 
 SP-API に送る内容（アクセストークンはすべての通信のヘッダーに付きます）:
 
@@ -82,7 +82,7 @@ Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchW
 | 同上 | `rd_theme` | 設定画面の「見た目」（`auto`・`light`・`dark` のどれか） | `options.js`（`theme.js` が読む） |
 | 同上 | `rd_fold` | サイドパネルの「手数料」「詳しいこと」の帯を開いているかどうか | `sidepanel.js` の `setupFolds()` |
 | 同上 | `keepa_api_key`、`keepa_tokens_left`、`keepa_tokens_updated_at` | 任意設定の Keepa API キーと、最後に確認した残りトークン数・時刻 | `keepa-client.js` の `saveKeepaApiKey()`・`fetchKeepaProduct()` |
-| `chrome.storage.session`（ブラウザ終了で自動消去） | `keepa_product_cache` | Keepa から取得した統計データの 6 時間キャッシュ（最大 200 件・トークン重複消費の防止） | `keepa-client.js` の `writeKeepaCache()` |
+| `chrome.storage.session`（ブラウザ終了で自動消去） | `keepa_product_cache_v2` | Keepa から取得した統計データの 6 時間キャッシュ（最大 200 件・トークン重複消費の防止） | `keepa-client.js` の `writeKeepaCache()` |
 
 ショップのページの `localStorage` や Cookie には、何も保存しません。
 

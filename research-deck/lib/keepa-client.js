@@ -10,7 +10,7 @@ const KEEPA_DOMAIN_JP = 5; // Amazon.co.jp
 const KEEPA_CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6時間キャッシュ（トークン重複消費の防止）
 const KEEPA_CACHE_MAX_ENTRIES = 200;
 const KEEPA_TIMEOUT_MS = 8000;
-const KEEPA_SESSION_CACHE_KEY = "keepa_product_cache";
+const KEEPA_SESSION_CACHE_KEY = "keepa_product_cache_v2";
 const KEEPA_KEY_PATTERN = /^[A-Za-z0-9_-]{16,128}$/;
 
 // Service Worker メモリ内キャッシュ（storage.session の読み書き回数を減らす）
@@ -282,14 +282,19 @@ async function fetchKeepaProduct(asin) {
     }
 
     const stats = product.stats || {};
-    const avg30Sales = Array.isArray(stats.avg30) ? stats.avg30[3] : -1;
-    const avg90Sales = Array.isArray(stats.avg90) ? stats.avg90[3] : -1;
+    const pickStat = (arr, idx) => (Array.isArray(arr) && typeof arr[idx] === "number" && arr[idx] > 0 ? Math.round(arr[idx]) : null);
 
+    // Keepa の domain=5（日本）は価格が 1 円単位の整数。
+    // インデックス: 0 = Amazon直販, 1 = 新品最安値（送料別）, 3 = 大分類ランキング
     const extracted = {
       ok: true,
       monthlySold: typeof product.monthlySold === "number" && product.monthlySold > 0 ? product.monthlySold : null,
-      avg30Rank: typeof avg30Sales === "number" && avg30Sales > 0 ? Math.round(avg30Sales) : null,
-      avg90Rank: typeof avg90Sales === "number" && avg90Sales > 0 ? Math.round(avg90Sales) : null,
+      avg30Rank: pickStat(stats.avg30, 3),
+      avg90Rank: pickStat(stats.avg90, 3),
+      avg30AmazonPrice: pickStat(stats.avg30, 0),
+      avg90AmazonPrice: pickStat(stats.avg90, 0),
+      avg30NewPrice: pickStat(stats.avg30, 1),
+      avg90NewPrice: pickStat(stats.avg90, 1),
       drops30: typeof stats.salesRankDrops30 === "number" && stats.salesRankDrops30 >= 0 ? stats.salesRankDrops30 : null,
       drops90: typeof stats.salesRankDrops90 === "number" && stats.salesRankDrops90 >= 0 ? stats.salesRankDrops90 : null,
       rootCategory: typeof product.rootCategory === "number" && product.rootCategory > 0 ? product.rootCategory : null,
