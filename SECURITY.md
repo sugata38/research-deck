@@ -2,13 +2,13 @@
 
 ResearchDeck が通信する相手、送る情報、保存する情報、使う権限を、コードの場所と一緒にまとめました。この文書の説明が正しいかは、示したファイルと関数を読めば確かめられます。食い違いを見つけたときは、下の「連絡先」へお知らせください。
 
-対象のバージョン: 3.4.1（`research-deck/manifest.json` の `version`）。
+対象のバージョン: 3.5.0（`research-deck/manifest.json` の `version`）。
 
 ## 要点
 
 - 通常の通信先は2つだけです。Emery Mart の認証の中継サーバー（`https://emery-auth.selltana.workers.dev`）と、Amazon の SP-API（`https://sellingpartnerapi-fe.amazon.com`）。
 - 任意機能として Keepa API（`https://api.keepa.com`）との連携に対応しています。これは `optional_host_permissions` で定義しており、設定画面で Keepa API キーを入力して明示的に通信許可を与えた利用者のみ通信します。Keepa API キーはブラウザ内にのみ保存し、中継サーバーには一切送りません。
-- 商品ページから読んだ価格・ポイント・クーポンなどは、ブラウザの中で計算に使うだけで、どこにも送りません。Amazon に送るのは JAN または ASIN です（詳しくは下の表）。
+- 商品ページから読んだ価格・ポイント・クーポン・送料などは、ブラウザの中で計算に使うだけで、どこにも送りません。Amazon に送るのは JAN または ASIN です（詳しくは下の表）。
 - 商品ページには何も書き込みません。計算結果は、Chrome のサイドパネル（拡張機能の中の画面）に出します。
 - 閲覧履歴、Cookie、タブの一覧、許可されていないほかのサイトの内容は読みません。そのための権限（`history`・`cookies`・`tabs`・`webRequest` など）を持っていません。
 - 追加対応サイト（NETSEA・スーパーデリバリーなど）の読み取りには、`optional_host_permissions` と `scripting` 権限（`chrome.scripting.registerContentScripts()`）を使います。設定画面で利用者が明示的に有効化・許可した追加サイトの商品ページにだけ読み取りスクリプトを動的登録し、許可していないサイトでは一切動作しません。
@@ -110,7 +110,7 @@ Keepa 連携の「Keepa連携を解除する」（`disconnectKeepa()`）では�
 
 | ページ | 読み込むスクリプト | 読むもの |
 |---|---|---|
-| 楽天市場（`item.rakuten.co.jp`）、楽天ビック、楽天ブックス、Yahoo!ショッピング（`store.shopping.yahoo.co.jp`）、LOHACO、Amazon.co.jp | `research-deck/providers/*.js`、`research-deck/content.js` | 商品の JAN・ASIN・価格・ポイント・クーポン・ページのタイトル |
+| 楽天市場（`item.rakuten.co.jp`）、楽天ビック、楽天ブックス、Yahoo!ショッピング（`store.shopping.yahoo.co.jp`）、LOHACO、Amazon.co.jp | `research-deck/providers/*.js`、`research-deck/content.js` | 商品の JAN・ASIN・価格・ポイント・クーポン・送料・色やサイズなどのバリエーション・ページのタイトル（Amazon.co.jp では、ASIN・「過去1か月で◯点以上購入されました」の表示・ページのタイトルだけ） |
 | 追加対応サイト（任意・設定画面で有効化時のみ）: NETSEA（`www.netsea.jp/shop/*`） | `research-deck/providers/base_provider.js`、`research-deck/providers/netsea_provider.js`、`research-deck/content.js`（`chrome.scripting.registerContentScripts()` で動的登録） | 商品のタイトル・バリエーション別の JAN・税抜卸値・消費税率・セット毎数量・在庫状況 |
 | 追加対応サイト（任意・設定画面で有効化時のみ）: スーパーデリバリー（`www.superdelivery.com/p/r/pd_p/*`） | `research-deck/providers/base_provider.js`、`research-deck/providers/superdelivery_provider.js`、`research-deck/content.js`（`chrome.scripting.registerContentScripts()` で動的登録） | 商品のタイトル・バリエーション別の JAN・税抜卸単価・消費税率（軽減税率判定）・セット点数・在庫状況 |
 | セラーセントラルの料金シミュレーター（URL に `revcal` か `profitabilitycalculator` を含むページだけ） | `research-deck/amazon_calculator.js` | URL に `asin` が付いているときだけ、その ASIN を検索欄に入れて検索ボタンを押します。セラーセントラルのほかのページでは読み込まれません。どこにも送りません |
