@@ -129,7 +129,7 @@ async function requestAccessToken(credentials) {
       await chrome.storage.local.remove(["sp_access_token", "sp_token_expires_at"]);
       throw new Error("SP-API_INVITE_INVALID");
     }
-    throw new Error(`アクセストークンの取得に失敗しました (HTTP ${response.status}${body.error ? `: ${body.error}` : ""})`);
+    throw new SpApiHttpError(`アクセストークンの取得に失敗しました (HTTP ${response.status}${body.error ? `: ${body.error}` : ""})`, response.status);
   }
 
   const expiresIn = Number(body.expires_in) || 3600;
@@ -169,7 +169,8 @@ async function connectAmazon(rawInviteCode) {
     redirectedTo = await chrome.identity.launchWebAuthFlow({ url: startUrl, interactive: true });
   } catch (err) {
     // 利用者がウィンドウを閉じた場合もここに来る
-    throw new Error(`承認が完了しませんでした（${err.message}）`);
+    console.log("ResearchDeck: 承認の画面が最後まで進みませんでした -", err.message);
+    throw new Error("承認が完了しませんでした。承認の画面を閉じた場合は、もう一度「Amazonと連携する」を押してください。");
   }
 
   if (!redirectedTo) {
@@ -225,6 +226,21 @@ class SpApiHttpError extends Error {
     this.name = "SpApiHttpError";
     this.status = status;
   }
+}
+
+/**
+ * Amazon への問い合わせの失敗を、画面に出す日本語の文にする（何が起きたかと、次にすること）
+ * Amazon の応答は英語で、そのままでは意味が伝わらないので、画面には出さず console に残す（呼ぶ側で記録する）
+ * 連携が切れた・招待コードが無効のときは、画面ごとに案内が違うので、目印の文字のまま返す
+ */
+function describeAmazonError(err) {
+  if (err.message === "SP-API_REAUTH_REQUIRED" || err.message === "SP-API_INVITE_INVALID") return err.message;
+  const { status } = err;
+  if (err instanceof TypeError) return "通信できませんでした。インターネットの接続を確かめて、もう一度お試しください。";
+  if (status === 429) return "Amazon への問い合わせが混み合っています。1分ほど待ってから、もう一度お試しください。";
+  if (status >= 500) return `Amazon との通信で一時的なエラーが起きています。時間をおいて、もう一度お試しください。（HTTP ${status}）`;
+  if (status === 401 || status === 403) return `Amazon に問い合わせを断られました。もう一度試しても同じなら、設定画面の「接続を確認する」で連携の状態を確かめてください。（HTTP ${status}）`;
+  return `Amazon から情報を取得できませんでした。時間をおいて、もう一度お試しください。${status ? `（HTTP ${status}）` : ""}`;
 }
 
 /**

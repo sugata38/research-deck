@@ -153,7 +153,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
         console.error("ResearchDeck: Amazon データ取得失敗 -", err);
         sendResponse({
           success: false,
-          error: err.message,
+          error: describeAmazonError(err),
         });
       });
     return true; // 非同期レスポンスのためチャネルを開いたままにする
@@ -166,7 +166,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
       .catch((err) => {
         sendResponse({
           success: false,
-          error: err.message,
+          error: describeAmazonError(err),
         });
       });
     return true;
@@ -279,10 +279,8 @@ async function handleFetchAmazonData(janCode, asin = null) {
   try {
     accessToken = await fetchAccessToken(credentials);
   } catch (err) {
-    return {
-      success: false,
-      error: (err.message === "SP-API_REAUTH_REQUIRED" || err.message === "SP-API_INVITE_INVALID") ? err.message : `認証エラー: ${err.message}`,
-    };
+    console.log("ResearchDeck: 認証に失敗しました。原因:", err.message);
+    return { success: false, error: describeAmazonError(err) };
   }
 
   // --- 3. Catalog Items API: カタログ情報の取得 ---
@@ -294,10 +292,8 @@ async function handleFetchAmazonData(janCode, asin = null) {
       catalogData = await searchCatalogByJan(janCode, accessToken);
     }
   } catch (err) {
-    return {
-      success: false,
-      error: `カタログ検索エラー: ${err.message}`,
-    };
+    console.log("ResearchDeck: カタログの検索に失敗しました。原因:", err.message);
+    return { success: false, error: describeAmazonError(err) };
   }
 
   if (!catalogData) {
@@ -342,13 +338,14 @@ async function handleFetchAmazonData(janCode, asin = null) {
       getPricingFallback: pricingResult.value.rawFallbackData
     };
     if (amazonPrice === null) {
-      pricingError = "APIからの応答に有効な現在価格（カート価格または最安値出品価格）が見つかりませんでした。";
+      pricingError = "カート価格も、出品の最安値もありません。";
     }
     console.log("ResearchDeck: Amazon価格の取得に成功しました。価格:", amazonPrice);
   } else if (pricingResult.status === "rejected") {
-    pricingError = pricingResult.reason.message || String(pricingResult.reason);
+    const reason = pricingResult.reason;
+    pricingError = describeAmazonError(reason);
     // 価格が無い商品や API の一時的な失敗は仕様どおりのことなので、拡張機能の管理画面が赤くならない console.log で残す
-    console.log("ResearchDeck: Amazon価格の取得に失敗しました。原因:", pricingError);
+    console.log("ResearchDeck: Amazon価格の取得に失敗しました。原因:", reason.message);
   }
 
   // --- 出品の内訳（Amazon 直販・FBA・FBM）と、設定に合わせた価格の選び方 ---
@@ -402,7 +399,7 @@ async function handleFetchAmazonData(janCode, asin = null) {
   // 手数料0円のまま粗利益を出すと、利益が多めに見えてしまうため。
   const ESTIMATED_REFERRAL_RATE = 0.15;
   let feesData = { referralFee: 0, fbaFulfillmentFee: 0, totalFees: 0 };
-  let feesError = null;
+  let feesError = null; // 手数料に足りないものがあるときの目印（文は sidepanel.js の FEE_NOTES）
   if (amazonPrice && amazonPrice > 0) {
     try {
       feesData = await getFeesEstimate(catalogData.asin, amazonPrice, accessToken, amazonPoints);
@@ -413,10 +410,10 @@ async function handleFetchAmazonData(janCode, asin = null) {
         fbaFulfillmentFee: 0,
         totalFees: 0,
       };
-      feesError = "手数料を取得できなかったため、販売手数料は価格の15%の概算です。FBA配送手数料は含まれていないので、実際の利益はこれより少なくなります。";
+      feesError = "ESTIMATED_WITHOUT_FBA";
     }
     // 販売手数料だけが返ってきたとき（FBA配送手数料が 0 円のまま、利益が多く見えるのを防ぐ）
-    if (!feesError && !(feesData.fbaFulfillmentFee > 0)) feesError = FBA_FEE_MISSING_NOTE;
+    if (!feesError && !(feesData.fbaFulfillmentFee > 0)) feesError = "FBA_MISSING";
   }
 
   // --- 手数料の計算（消費税 10% を足して、税込みにする。taxedFees を参照） ---
@@ -519,8 +516,6 @@ async function handleFetchAmazonData(janCode, asin = null) {
 }
 
 
-const FBA_FEE_MISSING_NOTE = "FBA配送手数料を取得できませんでした。含まれていないので、実際の利益はこれより少なくなります。";
-
 /**
  * getFeesEstimate の結果から、販売手数料と FBA配送手数料の税込みの額を出す
  * SP-API の応答は TaxAmount が 0 で返ってくるので、FinalFee が税込みかどうかは手数料ごとに違う。
@@ -560,7 +555,7 @@ async function handleEstimateFees(asin, price, points) {
     referralFee: taxed.referralFee,
     fbaFulfillmentFee: taxed.fbaFulfillmentFee,
     referralFeeRate: feesData.referralFee / price,
-    feesError: feesData.fbaFulfillmentFee > 0 ? null : FBA_FEE_MISSING_NOTE,
+    feesError: feesData.fbaFulfillmentFee > 0 ? null : "FBA_MISSING",
   };
 }
 
@@ -727,7 +722,7 @@ async function handleTestConnection() {
         ? "Amazonとの連携が切れています。もう一度「Amazonと連携する」を押してください。"
         : err.message === "SP-API_INVITE_INVALID"
         ? "招待コードが無効になっています。新しい招待コードを入れて「連携し直す」を押してください。"
-        : `接続テスト失敗: ${err.message}`,
+        : describeAmazonError(err),
     };
   }
 }

@@ -36,7 +36,7 @@ const SCENARIOS = {
       amazonPrice: 3280, priceSource: "FBA最安値", priceMode: "direct_fba", priceFallbackNote: "直販の出品が無いため、FBA の最安値を使いました。",
       amazonDirectPrice: null, fbaLowestPrice: 3280, fbmLowestPrice: 3400, payout: 2518,
       referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, monthlyStorageFeeDetails: null, totalFees: 762,
-      feesError: "手数料を取得できなかったため、販売手数料は概算（10%）です。",
+      feesError: "ESTIMATED_WITHOUT_FBA",
       canSell: false, requiresApproval: true, approvalLink: "https://sellercentral.amazon.co.jp/hz/approvalrequest?asin=B0DM249793",
       restrictionReasons: ["このブランドの出品には申請が必要です。"],
       numberOfNewOffers: 7, salesRank: 28787, estimatedMonthlySales: 86, salesEstimateConfidence: "下位", hasVariations: false,
@@ -96,7 +96,7 @@ const SCENARIOS = {
     amazon: {
       ...NETGEAR_AMAZON, amazonPrice: null, priceSource: null, cartPrice: null, fbaLowestPrice: null, fbmLowestPrice: null, payout: null,
       referralFee: 0, referralFeeRate: 0.15, fbaFulfillmentFee: 0, totalFees: 38,
-      pricingError: "APIからの応答に有効な現在価格（カート価格または最安値出品価格）が見つかりませんでした。",
+      pricingError: "カート価格も、出品の最安値もありません。",
     },
   },
   // JAN が見つからない

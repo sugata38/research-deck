@@ -202,16 +202,17 @@ test("送料: 価格の横の表示と商品データから読む", () => {
 });
 
 // ------------------------------------------------------------
-// 仕入れ値の計算と、入力の引き継ぎ（sidepanel.js）
+// 仕入れ値の計算（lib/cost-calculator.js）と、入力の引き継ぎ・注意文（sidepanel.js）
 // ------------------------------------------------------------
 
 function loadPanel(siteName = "楽天市場", pageTitle = "") {
   const src = read("sidepanel.js");
   const names = [
-    "isWholesaleMode", "consumptionTaxRate", "calculateTaxExcludedPrice", "floorPercent", "calculatePointBasePrice", "calculateShopPoints",
-    "getSubtotal", "getTotalCoupon", "guessCategoryFromTitle", "calculateWholesaleCost", "recalculateShopData",
-    "readCostInput", "setManualValue", "applyVariant", "carryOverInputs", "rememberAmazonData", "chosenAsin", "calculateProfit",
+    "isWholesaleMode", "onAmazonPage", "updateCosts", "readCostInput", "setManualValue", "applyVariant", "carryOverInputs", "prepareShopData",
+    "rememberAmazonData", "chosenAsin", "escapeHtml", "formatNumber", "formatPercent", "profitRateText", "amazonErrorText", "amazonAlerts",
+    "isAmazonDirectOverpriced", "keepaPriceSurgeAlert", "keepaAmazonRestockAlert", "keepaExclusiveSellerAlert", "keepaBuyBoxLostAlert", "keepaOfferSurgeAlert",
   ];
+  const tables = ["AMAZON_ERRORS", "FEE_NOTES"].map((name) => src.match(new RegExp(`const ${name} = \\{[\\s\\S]*?\\n\\};`))[0]).join("\n");
   const code = names.map((name) => {
     const match = src.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`));
     assert.ok(match, `sidepanel.js に ${name} が見つかりません`);
@@ -219,12 +220,12 @@ function loadPanel(siteName = "楽天市場", pageTitle = "") {
   }).join("\n");
   const ctx = vm.createContext({ console: quiet });
   const mode = siteName === "NETSEA" ? "wholesale" : "retail";
-  vm.runInContext(`let provider = ${JSON.stringify({ siteName, mode, extraPointRateDefault: 0 })}; let currentPageTitle = ${JSON.stringify(pageTitle)};\n${code}`, ctx);
+  vm.runInContext(`let provider = ${JSON.stringify({ siteName, mode, extraPointRateDefault: 0 })}; let currentPageTitle = ${JSON.stringify(pageTitle)}; let currentAmazonData = null; const lastShopData = new Map();\n${read("lib/cost-calculator.js")}\n${tables}\n${code}`, ctx);
   return ctx;
 }
 
 const shop = (more) => ({ price: 11000, coupon: 0, couponPercentRate: 0, rawPoints: 110, pointRate: 1, extraPointRate: 0, ...more });
-const calc = (panel, data, category = "") => { panel.recalculateShopData(data, category); return data; };
+const calc = (panel, data) => { panel.updateCosts(data); return data; };
 
 test("実質仕入れ値: 送料を足す", () => {
   const panel = loadPanel();
@@ -291,10 +292,10 @@ test("入力欄: マイナス・範囲外・空・小数", () => {
 
 test("消費税: 香水・防水・化粧水・水着を食品にしない。お酒は 10%", () => {
   for (const title of ["シャネル 香水 50ml", "防水 Bluetooth スピーカー", "化粧水 200ml", "レディース 水着", "お茶碗 2個", "食品保存容器"]) {
-    assert.equal(loadPanel("楽天市場", title).guessCategoryFromTitle(), "", title);
+    assert.equal(loadPanel().guessCategoryFromTitle(title), "", title);
   }
   for (const title of ["お茶 500ml×24本", "緑茶 ティーバッグ", "天然水 2L", "冷凍食品 セット"]) {
-    assert.equal(loadPanel("楽天市場", title).guessCategoryFromTitle(), "食品", title);
+    assert.equal(loadPanel().guessCategoryFromTitle(title), "食品", title);
   }
   const { consumptionTaxRate } = loadPanel();
   const food = "食品・飲料・お酒";
@@ -303,7 +304,7 @@ test("消費税: 香水・防水・化粧水・水着を食品にしない。お
   assert.equal(consumptionTaxRate(food, "見本 ノンアルコールビール 350ml×24"), 8);
   assert.equal(consumptionTaxRate("香水・化粧水", ""), 10);
   assert.equal(consumptionTaxRate("ホーム＆キッチン", "ワイングラス"), 10);
-  assert.equal(loadPanel("楽天市場", "純米酒 1.8L").calculateTaxExcludedPrice(11000, food), 10000);
+  assert.equal(loadPanel().calculateTaxExcludedPrice(11000, { categoryName: food, title: "純米酒 1.8L" }), 10000);
 });
 
 test("読み直し: 手で入れた値だけを引き継ぐ", () => {
@@ -351,4 +352,73 @@ test("同じ JAN の別 ASIN: 切り替えても一覧を保つ", () => {
   assert.deepEqual(plain(data._janItems[JAN_A]).map((item) => item.asin), ["B0SET00003", "B0SINGLE01"]);
   assert.equal(panel.chosenAsin(data), "B0SINGLE01");
   assert.equal(data._amazonByAsin.B0SET00003.title, "3個セット");
+});
+
+test("卸値が非公開: 入れるまで利益を出さない。0 と入れたときだけ 0円の仕入れにする", () => {
+  const panel = loadPanel("NETSEA");
+  const page = () => ({ pageId: "p1", shopData: { mode: "wholesale", price: 0, wholesalePrice: 0, taxRate: 10, packSize: 1, shippingPerUnit: 50, priceHidden: true } });
+  const data = panel.prepareShopData(1, page());
+  assert.equal(data.wholesalePrice, null);
+  assert.equal(data.netCost, null, "送料だけを仕入れ値にしない");
+  assert.equal(panel.calculateProfit(1180, 530, data.netCost).profit, null);
+  assert.equal(panel.profitRateText(null, data.netCost), "税抜卸値を入れてください");
+
+  panel.setManualValue(data, "wholesalePrice", 300);
+  assert.equal(calc(panel, data).netCost, 380);
+  const reread = page().shopData;
+  Object.assign(data, { _pageId: "p1" });
+  panel.carryOverInputs(data, Object.assign(reread, { _pageId: "p1", wholesalePrice: null }));
+  assert.equal(calc(panel, reread).netCost, 380, "読み直しても、手で入れた卸値を引き継ぐ");
+  panel.setManualValue(data, "wholesalePrice", 0);
+  assert.equal(calc(panel, data).netCost, 50);
+});
+
+test("卸値が非公開: 価格のあるバリエーションから、非公開のものに切り替えても 0円にしない", () => {
+  const panel = loadPanel("NETSEA");
+  const variants = [{ janCode: JAN_A, unitPriceExTax: 220 }, { janCode: JAN_B, unitPriceExTax: 0 }];
+  const data = { mode: "wholesale", variants, packSize: 1, shippingPerUnit: 0 };
+  panel.applyVariant(data, 0);
+  assert.equal(calc(panel, data).netCost, 242);
+  panel.applyVariant(data, 1);
+  assert.equal(calc(panel, data).netCost, null);
+  assert.equal(data.priceHidden, true);
+});
+
+test("価格を読み取れない: 0円の仕入れとして利益を出さない", () => {
+  const panel = loadPanel();
+  const data = calc(panel, shop({ price: 0, shippingFee: 550 }));
+  assert.equal(data.netCost, null);
+  assert.equal(panel.profitRateText(null, data.netCost), "価格を読み取れません");
+});
+
+test("注意: 見出しに判断の数字を入れ、詳しい説明を分ける", () => {
+  const panel = loadPanel();
+  const alerts = (more) => plain(panel.amazonAlerts({ amazonPrice: 5000, ...more }));
+  assert.deepEqual(alerts({}), []);
+  assert.deepEqual(alerts({ error: "PRODUCT_NOT_FOUND", feesError: "FBA_MISSING" }), []);
+  assert.equal(alerts({ feesError: "FBA_MISSING" })[0].title, "実際の利益は表示より少なくなります");
+  const found = alerts({
+    numberOfNewOffers: 12, fbaLowestPrice: 5000,
+    keepaStats: { avg90BuyBoxPrice: 3000, amazonBuyBoxWinRate90: 60, buyBoxTopSellerIsAmazon: false, buyBoxTopSellerShare90: 85, buyBoxOosRate90: 55, avg90NewOfferCount: 5 },
+  });
+  assert.deepEqual(found.map((a) => a.title), [
+    "価格が高騰中の可能性（平均 ¥3,000）", "Amazon直販が戻る可能性（カート率 60%）", "1社がカートを独占（85%）", "カートが無い期間が長い（90日の 55%）", "出品者が急増（平均5人→12人）",
+  ]);
+  assert.ok(found.every((a) => a.body.length > a.title.length));
+});
+
+test("エラー文: 英語の応答を画面に出さず、次にすることを日本語で出す", () => {
+  const src = read("lib/sp-api-client.js");
+  const ctx = vm.createContext({});
+  vm.runInContext(`${src.match(/class SpApiHttpError[\s\S]*?\n\}/)[0]}\n${src.match(/function describeAmazonError[\s\S]*?\n\}/)[0]}\nconst http = (status) => describeAmazonError(new SpApiHttpError('{"errors":[{"message":"Access denied"}]}', status));\nthis.http = http; this.network = describeAmazonError(new TypeError("Failed to fetch")); this.other = describeAmazonError(new Error("Invalid ASIN")); this.reauth = describeAmazonError(new Error("SP-API_REAUTH_REQUIRED"));`, ctx);
+  assert.match(ctx.http(429), /混み合って/);
+  assert.match(ctx.http(503), /一時的なエラー.*HTTP 503/);
+  assert.match(ctx.http(403), /接続を確認する.*HTTP 403/);
+  assert.match(ctx.network, /通信できませんでした/);
+  assert.equal(ctx.reauth, "SP-API_REAUTH_REQUIRED");
+  for (const text of [ctx.http(400), ctx.http(403), ctx.http(500), ctx.network, ctx.other]) assert.doesNotMatch(text, /denied|Failed|Invalid|errors/i);
+
+  const panel = loadPanel();
+  assert.match(panel.amazonErrorText({ error: "SP-API_REAUTH_REQUIRED" }), /連携が切れています/);
+  assert.equal(panel.amazonErrorText({ error: "<b>x</b>" }), "&lt;b&gt;x&lt;/b&gt;");
 });

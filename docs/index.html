@@ -4,7 +4,7 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>ResearchDeck の使い方 - Emery Mart</title>
-  <meta name="description" content="ResearchDeck は、楽天市場・Yahoo!ショッピングなどの商品ページで実質の仕入れ値を計算し、Amazonでの利益・出品できるかどうか・販売数の目安を表示する Chrome 拡張機能です。">
+  <meta name="description" content="ResearchDeck は、楽天市場・Yahoo!ショッピングや卸サイトの商品ページで実質の仕入れ値を計算し、Amazonでの利益・出品できるかどうか・販売数の目安を表示する Chrome 拡張機能です。">
   <link rel="stylesheet" href="style.css?v=2.0.1b">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -17,7 +17,7 @@
       <h1>ResearchDeck の使い方</h1>
       <p class="subtitle">Amazon 出品者向けの仕入れリサーチ用 Chrome 拡張機能</p>
       <div class="header-desc">
-        <p>楽天市場や Yahoo!ショッピングの商品ページを開くと、ポイントやクーポンを差し引いた<strong>実質の仕入れ値</strong>を計算し、あなたの Amazon 出品者アカウントでの<strong>手数料・利益・出品できるかどうか・販売数の目安</strong>を、その場で表示します。</p>
+        <p>楽天市場や Yahoo!ショッピングの商品ページを開くと、ポイント・クーポン・送料を計算に入れた<strong>実質の仕入れ値</strong>を計算し、あなたの Amazon 出品者アカウントでの<strong>手数料・利益・出品できるかどうか・販売数の目安</strong>を、その場で表示します。</p>
         <p>現在は、招待した出品者の方に無料で提供しています。</p>
       </div>
     </header>
@@ -69,17 +69,17 @@
             <ul>
               <li>楽天市場・楽天ブックス・楽天ビック</li>
               <li>Yahoo!ショッピング・LOHACO</li>
-              <li>Amazon.co.jp（仕入れ値を入力して利益を試算できます）</li>
+              <li>Amazon.co.jp（ほかで仕入れるときの値段を入れて、利益を試算できます）</li>
+              <li>NETSEA・スーパーデリバリー（卸サイト。使う前に、設定画面の「追加対応サイト」で「有効にする」を押してください）</li>
             </ul>
             <p>パネルには、次の内容が出ます。</p>
             <ul>
               <li>JAN と ASIN（ワンクリックでコピー、各サイトへのリンク付き）</li>
-              <li>価格・獲得ポイント・クーポンと、それらを差し引いた実質の仕入れ値</li>
+              <li>価格・獲得ポイント・クーポン・送料と、それらから計算した実質の仕入れ値</li>
               <li>Amazon の価格・販売手数料・FBA 手数料・月間保管手数料と、粗利益・利益率</li>
               <li>出品できるかどうか（要申請のときは申請ページへのリンク）</li>
               <li>カテゴリ・ランキング・出品者数・月間販売数の目安</li>
             </ul>
-            <p>ポイント倍率・追加ポイント・クーポンは、パネルの「＋」「−」で調整でき、その場で計算し直します。</p>
             <p>ResearchDeck は商品ページを読むだけで、ページには何も書き込みません。計算結果は、ブラウザのパネルにだけ出します。</p>
           </div>
           <figure>
@@ -92,13 +92,48 @@
       </section>
 
       <section class="step-section">
+        <div class="step-num-badge">STEP 4</div>
+        <h2>仕入れ条件を合わせる</h2>
+        <div class="step-card">
+          <div class="step-instruction">
+            <p>ページから読み取れた値は、はじめから入っています。実際の条件と違うときは、欄に打ち込むか「＋」「−」で直すと、その場で計算し直します。</p>
+            <ul>
+              <li><strong>ポイント倍率・追加ポイント・クーポン</strong>: ご自分のキャンペーンの状況に合わせてください。クーポンは、円と % の両方を入れられます。</li>
+              <li><strong>送料</strong>: 欄に「不明」と出ているときは、ページから読み取れていません。0円として計算しているので、送料がかかる場合は入れてください。</li>
+              <li><strong>買う数・出品できる数</strong>: まとめて買うときや、1つを分けて売るときに使います。たとえば3個買って1個ずつ売るなら、買う数を3、出品できる数を3にします。実質の仕入れ値は、1出品あたりの額になります。</li>
+              <li><strong>色やサイズなどの選択</strong>: 種類によって JAN が違う商品では、パネルの上のほうで種類を選べます。</li>
+              <li><strong>同じ JAN の別の商品</strong>: Amazon に同じ JAN の商品（単品とセットなど）が複数あるときは、比べる商品を選べます。</li>
+              <li><strong>Amazon価格</strong>: 自分が売る価格に打ち換えると、手数料も見積もり直します。</li>
+            </ul>
+            <p><strong>Amazon.co.jp の商品ページ</strong>では、仕入れ値は空欄から始まります。ほかのサイトでの値段を入れると、利益が出ます。</p>
+            <p><strong>卸サイト（NETSEA・スーパーデリバリー）</strong>では、税抜卸値に消費税と1個あたりの送料を足して計算します。箱やセットの値段のときは、1点の入数を入れてください。取引申請の前などで卸値が公開されていない商品は、税抜卸値を入れると利益が出ます。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="step-section">
+        <div class="step-num-badge">任意</div>
+        <h2>Keepa と連携する</h2>
+        <div class="step-card">
+          <div class="step-instruction">
+            <p>Keepa の有料 API キーをお持ちの方は、設定画面の「Keepa API 連携」にキーを貼り付けて「Keepaと連携する」を押すと、次の内容が加わります。連携しなくても、ほかの機能はすべて使えます。</p>
+            <ul>
+              <li>月間販売数の目安に、Amazon の過去1か月の購入数や、30日の平均ランキングを使います。</li>
+              <li>価格の高騰・Amazon 直販が戻る可能性・出品者の急増など、仕入れの前に確かめたいことを注意として出します。</li>
+            </ul>
+            <p>1商品につき Keepa のトークンを1つ使います（「カート詳細あり」では3つ）。API キーはこのブラウザの中にだけ保存し、Keepa 以外には送りません。</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="step-section">
         <div class="step-num-badge">安全性</div>
         <h2>データの扱いを自分で確かめる</h2>
         <div class="step-card">
           <div class="step-instruction">
             <p>ResearchDeck のコードは GitHub で公開しています。通信先・送る情報・保存する情報・権限は、コードの場所と一緒に <a href="https://github.com/sugata38/research-deck/blob/main/SECURITY.md">SECURITY.md</a> にまとめました。</p>
             <ul>
-              <li>通信する相手は、認証の中継サーバー（Emery Mart）と Amazon の SP-API の2つだけです。</li>
+              <li>通信する相手は、認証の中継サーバー（Emery Mart）と Amazon の SP-API の2つだけです。Keepa と連携したときは、Keepa とも通信します。</li>
               <li>商品ページから読んだ価格・ポイント・クーポンは、ブラウザの中で計算に使うだけで、どこにも送りません。</li>
               <li>閲覧履歴・Cookie・ほかのサイトの内容を読む権限は持っていません。</li>
             </ul>
@@ -120,10 +155,11 @@ https://github.com/sugata38/research-deck
           <div class="step-instruction">
             <ul>
               <li><strong>商品ページを開いてもパネルに何も出ない</strong>: 拡張機能を入れる前から開いていたタブでは、読み取りができません。そのページを読み込み直してください。</li>
-              <li><strong>「Amazonと連携していません」と出る</strong>: 設定画面で招待コードを入れ、「Amazonと連携する」を押してください。</li>
+              <li><strong>「Amazon と連携していません」と出る</strong>: 設定画面で招待コードを入れ、「Amazonと連携する」を押してください。</li>
               <li><strong>「招待コードが無効になっています」と出る</strong>: 招待コードが取り消されています。新しい招待コードについては、エメリーマートにお問い合わせください。</li>
-              <li><strong>「Amazonとの連携が切れています」と出る</strong>: セラーセントラル側で承認が取り消されたなどの理由で、連携が無効になっています。設定画面でもう一度「Amazonと連携する」を押してください。</li>
-              <li><strong>「Amazon上に該当商品が見つかりませんでした」と出る</strong>: その JAN の商品が Amazon に登録されていません。</li>
+              <li><strong>「Amazon との連携が切れています」と出る</strong>: セラーセントラル側で承認が取り消されたなどの理由で、連携が無効になっています。設定画面でもう一度「Amazonと連携する」を押してください。</li>
+              <li><strong>「Amazon に該当する商品が見つかりませんでした」と出る</strong>: その JAN の商品が Amazon に登録されていません。</li>
+              <li><strong>パネルに黄色い注意が出る</strong>: 手数料が概算のときなど、表示された利益をそのまま使わないほうがよいときに出ます。仕入れの前に、注意の内容を確かめてください。</li>
               <li><strong>連携をやめたい</strong>: 設定画面の「連携を解除する」で、このブラウザに保存した連携の情報が消えます。Amazon 側の承認も取り消すときは、セラーセントラルの「アプリとサービス」→「アプリの管理」で ResearchDeck を削除してください。</li>
             </ul>
             <p>ポイント・実質の仕入れ値・販売数の目安は、商品ページの表示や公開されている情報から推定したものです。仕入れの前に、各サイトの表示もご確認ください。</p>

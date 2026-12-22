@@ -252,9 +252,6 @@
 .rd-text-btn.rd-price-reset { margin-left: 8px; font-size: 10px; }
 .rd-text-btn.rd-price-reset[hidden] { display: none; }
 
-/* 注意の入れ物（中の .rd-alert の並びは今までと同じ） */
-.rd-alerts { display: contents; }
-
 .rd-reasons { margin-top: 8px; font-size: 11px; line-height: 1.6; color: var(--rd-sub); }
 
 .rd-verdict-error { background: var(--rd-caution-tint); border-left: 4px solid var(--rd-badge-caution); }
@@ -269,9 +266,9 @@
   line-height: 1.7;
 }
 
-/* --- 注意（手数料が概算・価格を取れない・連携が切れたなど） --- */
+/* --- 注意（手数料が概算・価格を取れないなど）。1行の見出しで、押すと詳しい説明が開く --- */
 .rd-alert {
-  padding: 8px 12px;
+  padding: 0 12px;
   font-size: 12px;
   line-height: 1.6;
   color: var(--rd-text);
@@ -328,6 +325,9 @@
   transform: rotate(-45deg);
 }
 .rd-fold[open] > summary::after { transform: translateY(-2px) rotate(45deg); }
+.rd-alert > summary { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 6px 0; font-weight: 700; }
+.rd-alert > summary::after { flex-shrink: 0; }
+.rd-alert > p { margin: 0; padding-bottom: 8px; }
 /* 見出しを左に寄せ、補足（あれば）と開閉の矢印を常に右端にそろえる */
 .rd-fold > summary > span:first-child { margin-right: auto; }
 .rd-fold > summary .rd-band-note { margin-left: 0; }

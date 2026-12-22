@@ -15,20 +15,9 @@ const ROOT = path.resolve(import.meta.dirname, "..");
 const EXT_DIR = path.join(ROOT, "research-deck");
 
 const { OPTIONAL_SITES } = require(path.join(EXT_DIR, "lib/optional-sites.js"));
+const { calculateWholesaleCost } = require(path.join(EXT_DIR, "lib/cost-calculator.js"));
 const { NetseaProvider } = require(path.join(EXT_DIR, "providers/netsea_provider.js"));
 const { SuperdeliveryProvider } = require(path.join(EXT_DIR, "providers/superdelivery_provider.js"));
-
-// sidepanel.js から calculateWholesaleCost 関数を抜き出して評価する
-function loadCalculateWholesaleCost() {
-  const src = fs.readFileSync(path.join(EXT_DIR, "sidepanel.js"), "utf8");
-  const match = src.match(/function calculateWholesaleCost\([\s\S]*?\n\}/);
-  assert.ok(match, "sidepanel.js に calculateWholesaleCost が見つかりません");
-  const ctx = {};
-  vm.runInNewContext(`${match[0]}\nthis.fn = calculateWholesaleCost;`, ctx);
-  return ctx.fn;
-}
-
-const calculateWholesaleCost = loadCalculateWholesaleCost();
 
 test("manifest.json と OPTIONAL_SITES の整合性", () => {
   const manifest = JSON.parse(fs.readFileSync(path.join(EXT_DIR, "manifest.json"), "utf8"));
