@@ -123,6 +123,13 @@
   background: var(--rd-surface);
 }
 
+.rd-field-note {
+  margin-top: 4px;
+  font-size: 11px;
+  line-height: 1.5;
+  color: var(--rd-sub);
+}
+
 /* JAN・ASIN の行。左に番号、右に検索ボタン */
 .rd-code-row {
   display: flex;
@@ -445,6 +452,7 @@
   min-height: 22px;
 }
 
+.rd-r[hidden] { display: none; }
 .rd-r .rd-k { color: var(--rd-sub); flex-shrink: 0; }
 .rd-r .rd-k small { margin-left: 2px; }
 .rd-r .rd-v { font-weight: 600; text-align: right; overflow-wrap: anywhere; }

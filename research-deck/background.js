@@ -415,6 +415,8 @@ async function handleFetchAmazonData(janCode, asin = null) {
       };
       feesError = "手数料を取得できなかったため、販売手数料は価格の15%の概算です。FBA配送手数料は含まれていないので、実際の利益はこれより少なくなります。";
     }
+    // 販売手数料だけが返ってきたとき（FBA配送手数料が 0 円のまま、利益が多く見えるのを防ぐ）
+    if (!feesError && !(feesData.fbaFulfillmentFee > 0)) feesError = FBA_FEE_MISSING_NOTE;
   }
 
   // --- 手数料の計算（消費税 10% を足して、税込みにする。taxedFees を参照） ---
@@ -517,6 +519,8 @@ async function handleFetchAmazonData(janCode, asin = null) {
 }
 
 
+const FBA_FEE_MISSING_NOTE = "FBA配送手数料を取得できませんでした。含まれていないので、実際の利益はこれより少なくなります。";
+
 /**
  * getFeesEstimate の結果から、販売手数料と FBA配送手数料の税込みの額を出す
  * SP-API の応答は TaxAmount が 0 で返ってくるので、FinalFee が税込みかどうかは手数料ごとに違う。
@@ -556,6 +560,7 @@ async function handleEstimateFees(asin, price, points) {
     referralFee: taxed.referralFee,
     fbaFulfillmentFee: taxed.fbaFulfillmentFee,
     referralFeeRate: feesData.referralFee / price,
+    feesError: feesData.fbaFulfillmentFee > 0 ? null : FBA_FEE_MISSING_NOTE,
   };
 }
 

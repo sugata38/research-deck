@@ -1005,6 +1005,13 @@ async function getFeesEstimate(asin, price, accessToken, points = 0) {
 
     const payload = data.payload;
     const feesEstimateResult = payload ? (payload.FeesEstimateResult || payload.feesEstimateResult) : null;
+    // Amazon は、見積もれなかったときも HTTP 200 で返し、中の Status に ClientError・ServiceError を入れる。
+    // そのまま進むと手数料が 0 円になり、利益が多く見えてしまうので、失敗として扱う（呼び出し側が概算と警告を出す）
+    const feesStatus = feesEstimateResult ? (feesEstimateResult.Status || feesEstimateResult.status) : null;
+    if (feesStatus && feesStatus !== "Success") {
+      const feesFailure = feesEstimateResult.Error || feesEstimateResult.error || {};
+      throw new Error(`手数料の見積もりに失敗しました（${feesStatus}: ${feesFailure.Code || feesFailure.code || "理由不明"}）`);
+    }
     if (feesEstimateResult) {
       const feesEstimate = feesEstimateResult.FeesEstimate || feesEstimateResult.feesEstimate;
       const feeDetailList = feesEstimate ? (feesEstimate.FeeDetailList || feesEstimate.feeDetailList) : null;
@@ -1038,6 +1045,10 @@ async function getFeesEstimate(asin, price, accessToken, points = 0) {
           totalFees = referralFee + fbaFulfillmentFee;
         }
       }
+    }
+
+    if (!(referralFee > 0)) {
+      throw new Error("手数料の見積もりに、販売手数料が入っていませんでした");
     }
 
     // 消費税の扱いを料金シミュレーターと比べて確かめられるように、内訳を出しておく

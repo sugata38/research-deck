@@ -43,6 +43,35 @@ const SCENARIOS = {
       sameJanItems: [{ asin: "B0DM249794", title: "見本 ワイヤレスマウス 2個セット" }, { asin: "B0DM249795", title: "見本 ワイヤレスマウス 3個セット" }],
     },
   },
+  // 色・サイズごとに JAN と価格が違い、まだ選ばれていない（送料はページから読めない）
+  sku: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】見本 リンクルクリーム 全3種",
+    shopData: {
+      janCode: null, price: 6600, points: 66, rawPoints: 66, coupon: 0, pointRate: 1, extraPointRate: 20, shippingFee: null, netCost: 6534, selectedVariantIndex: -1,
+      variants: [
+        { id: "21468", label: "ラージサイズ 本体", janCode: "4901755678963", price: 8800 },
+        { id: "21493", label: "ラージサイズ レフィル", janCode: "4946842700219", price: 8470 },
+        { id: "21490", label: "通常サイズ 本体", janCode: null, price: 6600 },
+      ],
+    },
+    amazon: { ...NETGEAR_AMAZON, asin: "B0SKU00001", title: "見本 リンクルクリーム", categoryName: "ビューティー", janCode: "4901755678963", amazonPrice: 10800, payout: 9000, referralFee: 1100, fbaFulfillmentFee: 434, totalFees: 1572, hasVariations: false },
+  },
+  // 同じ JAN に3個セットと単品がある（先に3個セットが見つかる）・送料 550円
+  samejan: {
+    site: RAKUTEN_SITE, pageTitle: "【楽天市場】サンプル ワイヤレスマウス 静音",
+    shopData: { janCode: "4900000000030", price: 1980, points: 19, rawPoints: 19, coupon: 0, pointRate: 1, extraPointRate: 0, shippingFee: 550, netCost: 1961 },
+    amazon: {
+      ...NETGEAR_AMAZON, asin: "B0DM249795", title: "見本 ワイヤレスマウス 静音 グレー 3個セット", janCode: "4900000000030",
+      amazonPrice: 8280, payout: 6700, referralFee: 911, fbaFulfillmentFee: 631, monthlyStorageFee: 38, totalFees: 1580, hasVariations: false,
+      sameJanItems: [{ asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー" }, { asin: "B0DM249794", title: "見本 ワイヤレスマウス 静音 グレー 2個セット" }],
+    },
+    amazonByAsin: {
+      B0DM249793: {
+        ...NETGEAR_AMAZON, asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー", janCode: "4900000000030",
+        amazonPrice: 3280, payout: 2518, referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, totalFees: 762, hasVariations: false, sameJanItems: [],
+      },
+    },
+  },
   // Yahoo!ショッピング・食品（8%）・%クーポンなし・ポイント倍率の欄なし
   yahoo: {
     site: YAHOO_SITE, pageTitle: "Yahoo!ショッピング 見本 緑茶 500ml×24本",
@@ -57,7 +86,7 @@ const SCENARIOS = {
   // Amazon の商品ページ（仕入れ想定を入れる）
   amazon: {
     site: AMAZON_SITE, pageTitle: "Amazon.co.jp: 見本 ワイヤレスマウス",
-    shopData: { asin: "B0DM249793", janCode: null, price: 1980, points: 0, rawPoints: 0, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 1980, monthlyBought: { count: 100, text: "過去1か月で100点以上購入" } },
+    shopData: { asin: "B0DM249793", janCode: null, price: null, points: 0, rawPoints: 0, coupon: 0, pointRate: 0, extraPointRate: 0, netCost: null, monthlyBought: { count: 100, text: "過去1か月で100点以上購入" } },
     amazon: { ...NETGEAR_AMAZON, asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー", janCode: "4900000000030", amazonPrice: 3280, payout: 2518, referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, totalFees: 762, hasVariations: false },
   },
   // Amazon価格を取れなかった（手で価格を入れると利益が出る）
@@ -394,6 +423,10 @@ const SCENARIOS = {
         if (scenario.amazonNever) return new Promise(() => {});
         await new Promise((r) => setTimeout(r, 150));
         if (scenario.amazonFail) return clone(scenario.amazonFail);
+        if (scenario.amazonByAsin && message.asin && message.asin !== scenario.amazon.asin) {
+          const picked = scenario.amazonByAsin[message.asin];
+          return picked ? { success: true, data: clone(picked) } : { success: false, error: "PRODUCT_NOT_FOUND" };
+        }
         if (scenario.amazonByJan && message.janCode) {
           const matched = scenario.amazonByJan[message.janCode];
           return matched ? { success: true, data: clone(matched) } : { success: false, error: "PRODUCT_NOT_FOUND" };
@@ -419,7 +452,7 @@ const SCENARIOS = {
       async query() { return [{ id: 1, windowId: 1 }]; },
       async sendMessage() {
         if (!scenario) return { isDetail: false };
-        return { isDetail: true, site: clone(scenario.site), shopData: clone(scenario.shopData), pageTitle: scenario.pageTitle };
+        return { isDetail: true, pageId: "preview", site: clone(scenario.site), shopData: clone(scenario.shopData), pageTitle: scenario.pageTitle };
       },
       onActivated: noopEvent,
       onUpdated: noopEvent,

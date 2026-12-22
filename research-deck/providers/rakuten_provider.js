@@ -31,54 +31,38 @@ class RakutenProvider extends BaseProvider {
     }
 
     // 2. script#item-page-app-data (JSON) からの抽出を試みる
-    const appDataEl = this.doc.getElementById("item-page-app-data");
-    if (appDataEl) {
-      try {
-        const rootData = JSON.parse(appDataEl.textContent);
-        const item = (rootData.newApi && rootData.newApi.itemInfoSku) || (rootData.api && rootData.api.data && rootData.api.data.itemInfoSku);
-        if (item) {
-          // JANコードの特定
-          if (!janCode && item.sku && item.sku.length > 0) {
-            const firstJanSku = item.sku.find(s => s.articleNumber && s.articleNumber.value);
-            if (firstJanSku) {
-              janCode = firstJanSku.articleNumber.value;
-            }
-          }
-          // 2026-12 時点の楽天のページでは、SKU を持たない商品の JAN と価格が
-          // itemInfoSku の直下（articleNumber・taxIncludedPrice）に入っている
-          if (!janCode && item.articleNumber) {
-            const value = typeof item.articleNumber === "object" ? item.articleNumber.value : item.articleNumber;
-            if (value && /^\d{8,14}$/.test(String(value))) janCode = String(value);
-          }
-          // 価格の特定
-          if (price === 0 && item.sku && item.sku.length > 0) {
-            price = item.sku[0].taxIncludedPrice || 0;
-          }
-          if (price === 0 && item.taxIncludedPrice) {
-            price = Number(item.taxIncludedPrice) || 0;
-          }
-          
-          // ポイント倍率から獲得予定ポイントを概算
-          if (price > 0 && points === 0) {
-            let pointRate = 1;
-            if (item.newShopPoints && item.newShopPoints[0] && item.newShopPoints[0].all) {
-              pointRate = item.newShopPoints[0].all;
-            }
-            points = Math.floor(price * (pointRate / 100));
-          }
-        }
-      } catch (e) {
-        console.log("ResearchDeck: item-page-app-dataのパースに失敗しました", e);
+    const item = this.readItemInfo();
+    let skuInfo = null; // SKU（色・サイズなど）ごとに JAN か価格が違うときの一覧
+    if (item) {
+      const skus = (Array.isArray(item.sku) ? item.sku : []).filter((s) => s && !s.hidden);
+      if (skus.length > 0) {
+        skuInfo = this.readSkus(item, skus);
+      } else {
+        // 2026-12 時点の楽天のページでは、SKU を持たない商品の JAN と価格が
+        // itemInfoSku の直下（articleNumber・taxIncludedPrice）に入っている
+        janCode = janCode || this.readArticleNumber(item);
+        if (price === 0) price = Number(item.taxIncludedPrice) || 0;
       }
     }
 
     // 3. DOMからのフォールバック抽出
-    if (!janCode) {
+    // SKU のどれかに JAN があるときは、本文から探さない（別の色・サイズの JAN を拾わないため）
+    if (!janCode && !(skuInfo && skuInfo.hasJan)) {
       janCode = this.extractJanCode();
     }
-    
+    if (skuInfo) {
+      janCode = skuInfo.hasJan ? skuInfo.janCode : (skuInfo.undecided ? null : janCode);
+      if (skuInfo.price > 0) price = skuInfo.price;
+    }
+
     if (price === 0) {
       price = this.extractPrice();
+    }
+
+    // ポイント倍率から獲得予定ポイントを概算
+    if (item && price > 0) {
+      const basePointRate = (item.newShopPoints && item.newShopPoints[0] && item.newShopPoints[0].all) || 1;
+      points = Math.floor(price * (basePointRate / 100));
     }
 
     // ポイントは「SPU等を含むユーザーの実際の保有ポイント」がDOMに表示されていればそれを優先
@@ -96,9 +80,9 @@ class RakutenProvider extends BaseProvider {
     // 獲得ポイント値のマイナスやプラス符号の混入を防ぐため、常に絶対値にする
     const absolutePoints = Math.abs(points);
     const pointRate = this.extractPointRate();
-    const extraPointRate = this.extractExtraPointRate();
+    const extraPointRate = this.extractExtraPointRate(item);
 
-    return {
+    const data = {
       janCode,
       price,
       points: absolutePoints,
@@ -106,8 +90,95 @@ class RakutenProvider extends BaseProvider {
       coupon,
       pointRate,
       extraPointRate,
+      shippingFee: this.extractShippingFee(item, skuInfo), // 読めないときは null（サイドパネルが「読み取れません」と出す）
       netCost: price - absolutePoints - coupon
     };
+    // SKU ごとに JAN か価格が違うときは、どれを仕入れるかをサイドパネルでも選べるようにする
+    if (skuInfo && skuInfo.variants) {
+      const fallbackJan = skuInfo.hasJan ? null : this.extractJanCode();
+      data.variants = skuInfo.variants.map((v) => ({ ...v, janCode: v.janCode || fallbackJan }));
+      data.selectedVariantIndex = skuInfo.selectedIndex; // まだ選ばれていなければ -1
+    }
+    return data;
+  }
+
+  /** ページに埋め込まれた商品データ（item-page-app-data）。無ければ null */
+  readItemInfo() {
+    const el = this.doc.getElementById("item-page-app-data");
+    if (!el) return null;
+    try {
+      const root = JSON.parse(el.textContent);
+      return root?.newApi?.itemInfoSku || root?.api?.data?.itemInfoSku || null;
+    } catch (e) {
+      console.log("ResearchDeck: item-page-app-dataのパースに失敗しました", e);
+      return null;
+    }
+  }
+
+  /** 商品・SKU の articleNumber から JAN を読む（店の独自品番は JAN ではないので null） */
+  readArticleNumber(target) {
+    const raw = target && target.articleNumber;
+    return this.normalizeJanCode(raw && typeof raw === "object" ? raw.value : raw);
+  }
+
+  /**
+   * SKU（色・サイズなど）から、いま選ばれているものの JAN と価格を読む
+   * 選ぶと URL に ?variantId=<SKU の番号> が付く（2026-12 に実際のページで確かめた）。
+   * どれも選ばれていなくて、SKU によって JAN か価格が違うときは undecided（先頭の SKU を勝手に使わない）。
+   */
+  readSkus(item, skus) {
+    const labelMaps = (item.variantSelectors || []).map((sel) => new Map((sel.values || []).map((v) => [v.value, v.label])));
+    const variants = skus.map((sku) => ({
+      id: String(sku.variantId ?? ""),
+      label: (sku.selectorValues || []).map((v, i) => labelMaps[i]?.get(v) || v).join(" / "),
+      janCode: this.readArticleNumber(sku),
+      price: Number(sku.taxIncludedPrice) || 0,
+    }));
+    const selectedId = new URLSearchParams(window.location.search).get("variantId");
+    const selectedIndex = selectedId ? variants.findIndex((v) => v.id === selectedId) : -1;
+    const hasJan = variants.some((v) => v.janCode);
+    const differs = variants.some((v) => v.janCode !== variants[0].janCode || v.price !== variants[0].price);
+    const undecided = differs && selectedIndex < 0;
+    const current = variants[Math.max(0, selectedIndex)];
+    const prices = variants.map((v) => v.price).filter((v) => v > 0);
+    return {
+      variants: differs ? variants : null,
+      selectedIndex,
+      selectedSku: skus[Math.max(0, selectedIndex)],
+      hasJan,
+      undecided,
+      janCode: undecided ? null : current.janCode,
+      price: undecided ? (prices.length > 0 ? Math.min(...prices) : 0) : current.price,
+    };
+  }
+
+  /**
+   * 送料を読む。読めなければ null
+   * 商品データの「送料込み」か、価格の横の「送料無料」「送料550円」の表示から読む
+   */
+  extractShippingFee(item, skuInfo) {
+    const shipping = (skuInfo && skuInfo.selectedSku && skuInfo.selectedSku.shipping) || (item && item.shipping);
+    if (shipping && shipping.postageIncluded === true) return 0;
+    // 順に、楽天市場・楽天ビック・楽天ブックスの価格欄
+    for (const area of this.doc.querySelectorAll("[class*='item-price'], .p-productDetailv2__price, .productPrice")) {
+      if (area.closest(RakutenProvider.EXCLUDED_AREA_SELECTOR)) continue;
+      const fee = this.parseShippingText(area.textContent);
+      if (fee !== null) return fee;
+    }
+    return null;
+  }
+
+  /** ほかの商品の情報が入る、共通エリア・おすすめ欄のセレクタ */
+  static get EXCLUDED_AREA_SELECTOR() {
+    return "header, footer, nav, menu, [class*='recommend' i]";
+  }
+
+  /** 共通エリア・おすすめ欄とスクリプトを除いた本文のテキスト */
+  getScanText() {
+    if (!this.doc.body) return "";
+    const clone = this.doc.body.cloneNode(true);
+    clone.querySelectorAll(`script, style, noscript, ${RakutenProvider.EXCLUDED_AREA_SELECTOR}`).forEach((el) => el.remove());
+    return clone.textContent || "";
   }
 
   /**
@@ -150,7 +221,8 @@ class RakutenProvider extends BaseProvider {
     ];
     for (const selector of hiddenJanSelectors) {
       const el = this.doc.querySelector(selector);
-      if (el && el.value && this.isValidJanCode(el.value.trim())) {
+      // 店の商品番号が入ることもある。8桁は日付などと区別できないので、13桁だけを使う
+      if (el && el.value && /^\d{13}$/.test(el.value.trim()) && this.isValidJanCode(el.value.trim())) {
         console.log(`ResearchDeck: 隠しinput (${selector}) からJANコードを検出しました -> ${el.value.trim()}`);
         return el.value.trim();
       }
@@ -165,19 +237,19 @@ class RakutenProvider extends BaseProvider {
       if (headerCell && /jan|ジャン|バーコード/i.test(headerCell.textContent)) {
         const valueCell = row.querySelector("td:last-child, td:nth-child(2)");
         if (valueCell) {
-          const match = valueCell.textContent.match(/\d{13}|\d{8}/);
+          const match = valueCell.textContent.match(/(?<!\d)(?:\d{13}|\d{8}(?!\d))/);
           if (match && this.isValidJanCode(match[0])) return match[0];
         }
       }
     }
 
     // 方法2: ページ全体のテキストから「JAN:数字」パターンを探す
-    const bodyText = this.doc.body ? this.doc.body.textContent : "";
+    const bodyText = this.getScanText();
     const janPatterns = [
       /JAN(?:コード)?[\s:：\n\r]*(\d{13})/i,
       /バーコード[\s:：\n\r]*(\d{13})/i,
-      /JAN(?:コード)?[\s:：\n\r]*(\d{8})/i,
-      /バーコード[\s:：\n\r]*(\d{8})/i,
+      /JAN(?:コード)?[\s:：\n\r]*(\d{8})(?!\d)/i,
+      /バーコード[\s:：\n\r]*(\d{8})(?!\d)/i,
     ];
 
     for (const pattern of janPatterns) {
@@ -185,28 +257,17 @@ class RakutenProvider extends BaseProvider {
       if (match && this.isValidJanCode(match[1])) return match[1];
     }
 
-    // ページ内の13桁の独立した数値をすべて抽出して検証（フォールバック）
-    const allNumbers13 = bodyText.match(/\b\d{13}\b/g) || [];
-    for (const num of allNumbers13) {
-      if (this.isValidJanCode(num)) return num;
-    }
-
-    // ページ内の8桁の独立した数値をすべて抽出して検証（フォールバック）
-    const allNumbers8 = bodyText.match(/\b\d{8}\b/g) || [];
-    for (const num of allNumbers8) {
-      if (this.isValidJanCode(num)) return num;
-    }
-
-    // 方法3: 商品番号を最終フォールバックとして取得
+    // 方法3: 商品番号がそのまま JAN になっている場合（8桁は日付などと区別できないので、13桁だけ）
     const itemNumberEl = this.doc.querySelector(
       ".item-number span, .rakutenLimitedId_ItemNumber span"
     );
     if (itemNumberEl) {
-      const numMatch = itemNumberEl.textContent.match(/\d+/);
+      const numMatch = itemNumberEl.textContent.match(/(?<!\d)\d{13}(?!\d)/);
       if (numMatch && this.isValidJanCode(numMatch[0])) return numMatch[0];
     }
 
-    return null;
+    // 方法4: 見出しの無い番号
+    return this.findUnlabeledJan(bodyText);
   }
 
   /**
@@ -375,6 +436,8 @@ class RakutenProvider extends BaseProvider {
    * 楽天のクーポン表示から金額を抽出する
    */
   extractCoupon(currentPrice = 0) {
+    // 「最大2000円OFF」は、この商品でいくら引かれるかが決まらない宣伝なので使わない
+    const YEN = "(?<!最大\\s*|\\d)(\\d+)\\s*円\\s*";
     const couponSelectors = [
       ".coupon-area",
       ".coupon",
@@ -395,7 +458,7 @@ class RakutenProvider extends BaseProvider {
         const elements = this.doc.querySelectorAll(selector);
         for (const el of elements) {
           // 除外コンポーネント・キャンペーン枠はスキップ
-          if (el.closest && el.closest("header, footer, nav, menu, [class*='recommend' i], .benefitSection, .benefit-list, [class*='header-books' i], [class*='footer-books' i], [class*='header-nav' i], [class*='footer-nav' i], .rb-sidebar, .aside, #react-related-slider, #react-related-rank, #recent-checked, #itemReview, .reviewSection")) {
+          if (el.closest && el.closest("header, footer, nav, menu, [class*='recommend' i], [class*='lossleader' i], .benefitSection, .benefit-list, [class*='header-books' i], [class*='footer-books' i], [class*='header-nav' i], [class*='footer-nav' i], .rb-sidebar, .aside, #react-related-slider, #react-related-rank, #recent-checked, #itemReview, .reviewSection")) {
             continue;
           }
            const text = el.textContent.replace(/[,、]/g, "");
@@ -408,7 +471,7 @@ class RakutenProvider extends BaseProvider {
           const minLimit = this.extractMinPurchaseLimit(text);
           if (minLimit > 0 && currentPrice > 0 && currentPrice < minLimit) continue;
 
-          const matches = text.matchAll(/(\d+)\s*円\s*(?:OFF|off|オフ|引|クーポン|割引)/g);
+          const matches = text.matchAll(new RegExp(`${YEN}(?:OFF|off|オフ|引|クーポン|割引)`, "g"));
           for (const match of matches) {
             couponValues.push(parseInt(match[1], 10));
           }
@@ -422,7 +485,7 @@ class RakutenProvider extends BaseProvider {
         "script", "style", "#commonHeader", "#commonFooter", 
         "#grHeader", "#grFooter", "#partsHeader", "#partsFooter",
         ".shop-header", ".shopHeader", "header", "footer", "nav", "menu",
-        "[class*='recommend' i]", ".benefitSection", ".benefit-list",
+        "[class*='recommend' i]", "[class*='lossleader' i]", ".benefitSection", ".benefit-list",
         "[class*='header-books' i]", "[class*='footer-books' i]",
         "[class*='header-nav' i]", "[class*='footer-nav' i]",
         ".rb-sidebar", ".aside", "#react-related-slider", "#react-related-rank",
@@ -438,9 +501,9 @@ class RakutenProvider extends BaseProvider {
 
       const bodyText = clone.textContent.replace(/[,、]/g, "");
       const couponPatterns = [
-        /(\d+)\s*円\s*(?:OFF|off|オフ)\s*クーポン/gi,
+        new RegExp(`${YEN}(?:OFF|オフ)\\s*クーポン`, "gi"),
         /クーポン[\s:：]*(\d+)\s*円/gi,
-        /(\d+)\s*円\s*(?:OFF|off|オフ|引|引き|割引)/gi,
+        new RegExp(`${YEN}(?:OFF|オフ|引|割引)`, "gi"),
       ];
 
       for (const pattern of couponPatterns) {
@@ -511,11 +574,15 @@ class RakutenProvider extends BaseProvider {
         const text = el.textContent.trim();
         const match = text.match(/(\d+(?:\.\d+)?)\s*倍/);
         if (match) {
-          const rate = parseFloat(match[1]);
+          // 店のポイントアップは「3.3倍+9倍UP」と別に出る（「+」は画面だけで、文字には入っていない）ので足す
+          const shopUp = text.match(/倍\s*[+＋]?\s*(\d+(?:\.\d+)?)\s*倍\s*UP/i);
+          const rate = Math.round((parseFloat(match[1]) + (shopUp ? parseFloat(shopUp[1]) : 0)) * 100) / 100;
           if (rate > 0 && rate < 100) {
             console.log(`ResearchDeck: セレクタからポイント倍率を検出しました -> ${rate}倍`);
             return rate;
           }
+          // スーパーDEAL の商品は「0倍」と出る（2026-12 に確かめた）。ほかの場所の「ポイント10倍」などの宣伝を拾わない
+          if (rate === 0) return 1.0;
         }
       }
     }
@@ -526,6 +593,7 @@ class RakutenProvider extends BaseProvider {
       if (el.closest && el.closest('header, footer, nav, menu, [class*="recommend" i]')) {
         continue;
       }
+      if (el.tagName === "SCRIPT" || el.tagName === "STYLE") continue;
       if (el.children.length === 0 && el.textContent) {
         const text = el.textContent.trim();
         if (text.includes("ポイント") && text.includes("倍")) {
@@ -588,78 +656,51 @@ class RakutenProvider extends BaseProvider {
   }
 
   /**
-   * 楽天スーパーDEALなどの追加ポイント還元率（%）を抽出するメソッド
-   * ページ内の特定のセレクタや全体のテキストから、%ポイントバックの表記をスキャンします。
+   * 楽天スーパーDEALの追加ポイント還元率（%）を読む
+   * 商品データに還元率と期間が入っているので、それがあれば、その値だけを使う。
+   * 無いページ（楽天ブックス・楽天ビックなど）では、表示から探す。
+   * 「最大50%還元」のようなキャンペーンの宣伝は、この商品の還元率ではないので使わない。
    */
-  extractExtraPointRate() {
-    // 1. 特徴的なクラス名を持つ要素から抽出を試みる
-    const dealSelectors = [
-      "[class*='deal']",
-      "[class*='Deal']",
-      "[class*='point']",
-      "[class*='Point']",
-      ".bdg-point-display",
-      "#itemPoint"
-    ];
+  extractExtraPointRate(item = null, now = Date.now()) {
+    if (item && Array.isArray(item.pointCampaignInfo) && item.pointCampaignInfo.length > 0) {
+      const info = item.pointCampaignInfo.find((c) => c.itemSellType === "normal") || item.pointCampaignInfo[0];
+      const deal = info && info.pointCampaign && info.pointCampaign.shopSuperDeal;
+      if (!deal) return 0;
+      const started = !deal.startDate || Date.parse(deal.startDate) <= now;
+      const notEnded = !deal.endDate || Date.parse(deal.endDate) >= now;
+      const rate = Number(deal.rate);
+      return started && notEnded && rate > 0 && rate <= 100 ? rate : 0;
+    }
 
-    for (const selector of dealSelectors) {
-      const elements = this.doc.querySelectorAll(selector);
-      for (const el of elements) {
-        // ヘッダーやフッター、おすすめ商品などの共通コンポーネントエリアは誤検出防止のためスキップ
-        if (el.closest && el.closest('header, footer, nav, menu, [class*="recommend" i]')) {
-          continue;
-        }
-        
-        // 子要素が少ない、またはテキストを直接含む要素をターゲットにする
-        if (el.children.length === 0 || (el.children.length === 1 && el.querySelector("span"))) {
-          const text = el.textContent.trim();
-          
-          // 「30%ポイントバック」などの表記を検出
-          const dealMatch = text.match(/(\d+)\s*%ポイントバック/);
-          if (dealMatch) {
-            const rate = parseInt(dealMatch[1], 10);
-            if (rate > 0 && rate <= 100) {
-              console.log(`ResearchDeck: 要素テキストからDEAL還元率を検出しました -> ${rate}%`);
-              return rate;
-            }
-          }
-          
-          // 「3.8倍+30%」などのプラス付き表記から追加パーセントを検出
-          const plusMatch = text.match(/倍\s*\+\s*(\d+)\s*%/);
-          if (plusMatch) {
-            const rate = parseInt(plusMatch[1], 10);
-            if (rate > 0 && rate <= 100) {
-              console.log(`ResearchDeck: 倍率プラス表記から追加還元率を検出しました -> ${rate}%`);
-              return rate;
-            }
-          }
-        }
+    const RATE = "(\\d+(?:\\.\\d+)?)\\s*[%％]";
+    const patterns = [
+      new RegExp(`倍\\s*[+＋]\\s*${RATE}`),
+      new RegExp(`(?<!最大\\s*|[\\d.])${RATE}\\s*ポイントバック`),
+    ];
+    const readRate = (text) => {
+      for (const pattern of patterns) {
+        const match = text.match(pattern);
+        const rate = match ? parseFloat(match[1]) : 0;
+        if (rate > 0 && rate <= 100) return rate;
+      }
+      return 0;
+    };
+
+    // 1. ポイントやスーパーDEALの表示欄
+    for (const el of this.doc.querySelectorAll("[class*='deal' i], [class*='point' i], #itemPoint")) {
+      if (el.closest(RakutenProvider.EXCLUDED_AREA_SELECTOR)) continue;
+      // 子要素が少ない、またはテキストを直接含む要素をターゲットにする
+      if (el.children.length === 0 || (el.children.length === 1 && el.querySelector("span"))) {
+        const rate = readRate(el.textContent.trim());
+        if (rate > 0) return rate;
       }
     }
 
-    // 2. ページ全体のテキストから正規表現パターンで検索する
-    const bodyText = this.doc.body ? this.doc.body.textContent : "";
-    const extraPatterns = [
-      // 例: 3.8倍+30%ポイントバック などの表記から倍率と追加率を抽出
-      /(\d+(?:\.\d+)?)\s*倍\s*\+\s*(\d+)\s*%\s*(?:ポイントバック)?/, 
-      /スーパーDEAL\s*(\d+)\s*%\s*ポイントバック/i,
-      /スーパーDEAL[^\n]*?(\d+)\s*%/i,
-      /(\d+)\s*%\s*(?:ポイントバック|ポイント還元|還元)/
-    ];
-
-    for (const pattern of extraPatterns) {
-      const match = bodyText.match(pattern);
-      if (match) {
-        // 倍率+追加率のパターンの場合、2番目のグループ（追加率）を取得。それ以外は1番目のグループ。
-        const rateStr = pattern.source.includes("倍") && match[2] ? match[2] : match[1];
-        const rate = parseInt(rateStr, 10);
-        if (rate > 0 && rate <= 100) {
-          console.log(`ResearchDeck: 正規表現パターンから追加ポイント倍率を検出しました -> ${rate}%`);
-          return rate;
-        }
-      }
-    }
-
-    return 0; // デフォルトは0%
+    // 2. 本文（「スーパーDEAL 20%ポイントバック」「3.8倍+30%」）
+    const bodyText = this.getScanText();
+    const dealMatch = bodyText.match(new RegExp(`スーパーDEAL\\s*${RATE}\\s*ポイントバック`, "i"));
+    const plusMatch = bodyText.match(patterns[0]);
+    const rate = parseFloat((dealMatch || plusMatch || [])[1]) || 0;
+    return rate > 0 && rate <= 100 ? rate : 0;
   }
 }

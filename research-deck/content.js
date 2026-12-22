@@ -6,6 +6,8 @@
 // ============================================================
 
 let provider = null; // 現在のショッピングサイト用プロバイダーのインスタンス
+// ページを開くたびに変わる番号。サイドパネルが、同じページを読み直したのかどうかを見分けて、手で入れた値を残すのに使う
+const pageId = `${Date.now()}-${Math.random()}`;
 
 // ============================================================
 // 1. プロバイダーの初期化
@@ -98,6 +100,7 @@ chrome.runtime.onMessage.addListener((message, sender, sendResponse) => {
     const shopData = provider.extractData();
     sendResponse({
       isDetail: true,
+      pageId,
       site: {
         siteName: provider.siteName,
         mode: provider.mode || "retail",
@@ -138,6 +141,21 @@ if (typeof AmazonProvider !== "undefined" && provider instanceof AmazonProvider)
     const asin = currentAsin();
     if (asin !== lastAsin) {
       lastAsin = asin;
+      notifyPageReady();
+    }
+  }, 1000);
+}
+
+// 楽天で色・サイズなどを選ぶと、ページを読み込み直さずに URL の variantId だけが変わる。
+// JAN と価格が変わるので、同じように知らせる
+if (window.location.hostname === "item.rakuten.co.jp") {
+  const currentVariant = () => new URLSearchParams(window.location.search).get("variantId");
+  let lastVariant = currentVariant();
+  setInterval(() => {
+    if (document.hidden) return;
+    const variant = currentVariant();
+    if (variant !== lastVariant) {
+      lastVariant = variant;
       notifyPageReady();
     }
   }, 1000);

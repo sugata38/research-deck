@@ -54,6 +54,37 @@ class BaseProvider {
   }
 
   /**
+   * サイトの商品データに入っている商品コードを、使える JAN にする
+   * 12桁（UPC-A）は先頭に 0 を足す。店の独自品番などで JAN として正しくないものは null
+   */
+  normalizeJanCode(value) {
+    const code = String(value ?? "").trim();
+    const jan = /^\d{12}$/.test(code) ? `0${code}` : code;
+    return this.isValidJanCode(jan) ? jan : null;
+  }
+
+  /**
+   * 「JAN」などの見出しが無い本文から JAN を探す（最後の手段）
+   * 日付や注文番号もチェックデジットが偶然合うことがあるので、日本の JAN（45・49 で始まる13桁）だけを見て、
+   * 1種類しか無いときだけ使う（2種類以上あると、どれがこの商品のものか分からないため）
+   */
+  findUnlabeledJan(text) {
+    const found = new Set((String(text).match(/(?<!\d)4[59]\d{11}(?!\d)/g) || []).filter((num) => this.isValidJanCode(num)));
+    return found.size === 1 ? [...found][0] : null;
+  }
+
+  /**
+   * 価格の横の文字から送料を読む（「3,950円送料無料」→ 0、「3,284円＋送料550円」→ 550）。読めなければ null
+   * 「3,980円以上で送料無料」のような条件つきの案内は、いくらかかるか分からないので null
+   */
+  parseShippingText(text) {
+    const t = String(text ?? "").normalize("NFKC").replace(/[,\s]/g, "");
+    const yen = t.match(/送料(\d+)円/);
+    if (yen) return parseInt(yen[1], 10);
+    return /送料(?:無料|込)/.test(t) && !/以上|条件|対象/.test(t) ? 0 : null;
+  }
+
+  /**
    * JSON-LD (構造化データ) から JANコードと価格を抽出する共通処理
    * @returns {Object|null} { jan, price } または null
    */

@@ -84,6 +84,7 @@ class YahooProvider extends BaseProvider {
       points: absolutePoints,
       rawPoints: absolutePoints, // クーポン値引き前の生のポイント
       coupon,
+      shippingFee: this.extractShippingFee(price), // 読めないときは null（サイドパネルが「読み取れません」と出す）
       netCost: price - absolutePoints - coupon
     };
   }
@@ -117,17 +118,17 @@ class YahooProvider extends BaseProvider {
       if (/jan|ジャン|バーコード|商品コード/i.test(text)) {
         let parent = el.parentElement;
         if (parent) {
-          const valMatch = parent.textContent.match(/\d{13}|\d{8}/);
+          const valMatch = parent.textContent.match(/(?<!\d)(?:\d{13}|\d{8}(?!\d))/);
           if (valMatch && this.isValidJanCode(valMatch[0])) return valMatch[0];
         }
       }
     }
 
     // 方法2: ページ全体のテキストからJANコードパターンを探す
-    const bodyText = this.doc.body ? this.doc.body.textContent : "";
+    const bodyText = this.getScanText({ scripts: false });
     const janPatterns = [
       /JAN(?:コード)?[\s:：\n\r]*(\d{13})/i,
-      /JAN(?:コード)?[\s:：\n\r]*(\d{8})/i,
+      /JAN(?:コード)?[\s:：\n\r]*(\d{8})(?!\d)/i,
       /コード[\s:：\n\r]*(\d{13})/i,
     ];
 
@@ -136,27 +137,34 @@ class YahooProvider extends BaseProvider {
       if (match && this.isValidJanCode(match[1])) return match[1];
     }
 
-    // 13桁の独立した数値
-    const allNumbers13 = bodyText.match(/\b\d{13}\b/g) || [];
-    for (const num of allNumbers13) {
-      if (this.isValidJanCode(num)) return num;
-    }
+    // 方法3: URL末尾の商品ID自体がJANになっている場合（8桁は日付などと区別できないので、13桁だけ）
+    const idMatch = window.location.pathname.split("/").pop().match(/(?<!\d)\d{13}(?!\d)/);
+    if (idMatch && this.isValidJanCode(idMatch[0])) return idMatch[0];
 
-    // 8桁の独立した数値
-    const allNumbers8 = bodyText.match(/\b\d{8}\b/g) || [];
-    for (const num of allNumbers8) {
-      if (this.isValidJanCode(num)) return num;
-    }
+    // 方法4: 見出しの無い番号
+    return this.findUnlabeledJan(bodyText);
+  }
 
-    // 方法3: URL末尾や商品ID自体がJANになっている場合のフォールバック
-    const pathParts = window.location.pathname.split("/");
-    const lastPart = pathParts[pathParts.length - 1];
-    if (lastPart) {
-      const idMatch = lastPart.replace(".html", "").match(/\d{13}|\d{8}/);
-      if (idMatch && this.isValidJanCode(idMatch[0])) return idMatch[0];
-    }
+  /**
+   * 価格の横の送料を読む。読めなければ null（「送料あり」だけで額が分からないときなど）
+   */
+  extractShippingFee(price = 0) {
+    if (window.location.hostname === "lohaco.yahoo.co.jp") return this.extractLohacoShippingFee(price);
+    const el = [...this.doc.querySelectorAll("[class*='postageMainText' i]")]
+      .find((candidate) => !candidate.closest(YahooProvider.EXCLUDED_AREA_SELECTOR));
+    return el ? this.parseShippingText(el.textContent) : null;
+  }
 
-    return null;
+  /**
+   * LOHACO の送料。「単品購入で送料無料」の商品は 0円、
+   * ほかは「3,780円(税込)以上で基本配送料550円(税込)無料」の案内と価格から決める
+   */
+  extractLohacoShippingFee(price) {
+    const text = this.getScanText({ scripts: false }).normalize("NFKC").replace(/[,\s]/g, "");
+    if (text.includes("単品購入で送料無料")) return 0;
+    const rule = text.match(/(\d+)円(?:\(税込\))?以上で基本配送料(\d+)円/);
+    if (!rule || !(price > 0)) return null;
+    return price >= parseInt(rule[1], 10) ? 0 : parseInt(rule[2], 10);
   }
 
   /**
@@ -216,9 +224,10 @@ class YahooProvider extends BaseProvider {
   }
 
   /** 共通エリア・おすすめ欄を除いた本文のテキスト */
-  getScanText() {
+  getScanText({ scripts = true } = {}) {
     if (!this.doc.body) return "";
     const clone = this.doc.body.cloneNode(true);
+    if (!scripts) clone.querySelectorAll("script, style, noscript").forEach((el) => el.remove());
     clone.querySelectorAll(YahooProvider.EXCLUDED_AREA_SELECTOR).forEach((el) => el.remove());
     return clone.textContent || "";
   }
