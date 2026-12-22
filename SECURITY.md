@@ -81,6 +81,7 @@ Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchW
 | 同上 | `sp_access_token`、`sp_token_expires_at` | 1時間有効のアクセストークンと期限。SP-API から期限切れ・無効と返ったときは消して取り直す | `fetchAccessToken()`、`spApiRequest()` |
 | 同上 | `rd_invite_code` | 招待コード | `connectAmazon()` |
 | 同上 | `rd_price_mode` | 設定画面の「Amazon価格の出し方」 | `options.js` |
+| 同上 | `rd_selling` | 設定画面の「利益の計算」（目標の利益率・最低利益額・出品方法・1出品あたりの費用）。どこにも送りません | `options.js`（`sidepanel.js` が読む） |
 | 同上 | `rd_theme` | 設定画面の「見た目」（`auto`・`light`・`dark` のどれか） | `options.js`（`theme.js` が読む） |
 | 同上 | `rd_fold` | サイドパネルの「手数料」「詳しいこと」の帯を開いているかどうか | `sidepanel.js` の `setupFolds()` |
 | 同上 | `keepa_api_key`、`keepa_tokens_left`、`keepa_tokens_updated_at`、`keepa_include_buybox` | 任意設定の Keepa API キー、最後に確認した残りトークン数・時刻、およびカート詳細取得モード（ON/OFF） | `keepa-client.js`・`options.js` |

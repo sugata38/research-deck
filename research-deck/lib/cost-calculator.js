@@ -8,16 +8,16 @@
 
 /**
  * 利益を計算する
- * 粗利益 = Amazon販売価格 - FBA手数料合計 - ポイント（出品者負担） - 実質仕入れ値
- * totalFees には、手数料とポイントを足した額を渡す（amazonDeductions）
+ * 粗利益 = Amazon販売価格 - 手数料 - ポイント（出品者負担） - 経費（納品の費用か、自己発送の送料・梱包） - 実質仕入れ値
+ * deductions には、手数料・ポイント・経費を足した額を渡す（amazonDeductions）
  * Amazon価格が無いときと、仕入れ値が分からないとき（netCost が null）は、利益を出さない
  */
-function calculateProfit(amazonPrice, totalFees, netCost) {
+function calculateProfit(amazonPrice, deductions, netCost) {
   if (!amazonPrice || amazonPrice <= 0 || netCost === null || netCost === undefined) {
     return { profit: null, profitRate: null };
   }
 
-  const profit = amazonPrice - totalFees - netCost;
+  const profit = amazonPrice - deductions - netCost;
   const profitRate = (profit / amazonPrice) * 100;
 
   return {
@@ -26,9 +26,66 @@ function calculateProfit(amazonPrice, totalFees, netCost) {
   };
 }
 
-/** Amazon価格から引くもの（手数料の合計とポイント）の合計 */
-function amazonDeductions(amazonData) {
-  return (amazonData.totalFees || 0) + (amazonData.amazonPoints || 0);
+// ------------------------------------------------------------
+// 売り方（selling）: { sellMethod: "fba" か "fbm"（自己発送）, fbaCost, fbmCost }
+//   fbaCost は FBA への納品の費用、fbmCost は自己発送の送料・梱包（どちらも1出品あたり、税込）
+// 目標（target）: { targetRate: 利益率（%）, minProfit: 最低利益額（円） }。決めていないものは null
+// ------------------------------------------------------------
+
+/** 保存した「利益の計算」の設定（rd_selling）を、使える値にそろえる。何も入れていなければ、FBA・経費 0円・目標なし */
+function normalizeSellingSettings(saved) {
+  const raw = saved && typeof saved === "object" ? saved : {};
+  const number = (value, max) => (typeof value === "number" && value >= 0 && value <= max ? value : null);
+  const yen = (value) => {
+    const n = number(value, 10000000);
+    return n === null ? null : Math.floor(n);
+  };
+  return {
+    sellMethod: raw.sellMethod === "fbm" ? "fbm" : "fba",
+    fbaCost: yen(raw.fbaCost) ?? 0,
+    fbmCost: yen(raw.fbmCost) ?? 0,
+    targetRate: number(raw.targetRate, 100),
+    minProfit: yen(raw.minProfit),
+  };
+}
+
+function isSelfShipping(selling) {
+  return selling.sellMethod === "fbm";
+}
+
+/** 1出品あたりの経費（Amazon からの入金とは別に払うもの） */
+function sellingCost(selling) {
+  return (isSelfShipping(selling) ? selling.fbmCost : selling.fbaCost) || 0;
+}
+
+/** Amazon に払う手数料の合計（税込）。自己発送では、FBA配送手数料と月間保管手数料がかからない */
+function amazonFees(amazonData, selling) {
+  const common = (amazonData.referralFee || 0) + (amazonData.closingFee || 0);
+  if (isSelfShipping(selling)) return common;
+  return common + (amazonData.fbaFulfillmentFee || 0) + (amazonData.monthlyStorageFee || 0);
+}
+
+/** 入金額（Amazon価格 − 手数料 − ポイント）。価格が無いときは null */
+function amazonPayout(amazonData, selling) {
+  if (!(amazonData.amazonPrice > 0)) return null;
+  return amazonData.amazonPrice - amazonFees(amazonData, selling) - (amazonData.amazonPoints || 0);
+}
+
+/** Amazon価格から引くもの（手数料・ポイント・経費）の合計 */
+function amazonDeductions(amazonData, selling) {
+  return amazonFees(amazonData, selling) + (amazonData.amazonPoints || 0) + sellingCost(selling);
+}
+
+/**
+ * 目標の利益を残せる、実質仕入れ値の上限（円未満は切り捨て）
+ * 利益率と最低利益額の両方があるときは、残す利益が多いほうに合わせる。
+ * 目標を決めていないときと、Amazon価格が無いときは null。仕入れが 0円でも目標に届かないときはマイナスになる
+ */
+function purchaseLimit(amazonData, selling, target) {
+  const { targetRate = null, minProfit = null } = target;
+  if (!(amazonData.amazonPrice > 0) || (targetRate === null && minProfit === null)) return null;
+  const rateProfit = Math.ceil((amazonData.amazonPrice * (targetRate || 0)) / 100 - 1e-6);
+  return Math.floor(amazonData.amazonPrice - amazonDeductions(amazonData, selling) - Math.max(rateProfit, minProfit || 0));
 }
 
 /** 額の rate% を、1円・1pt 未満を切り捨てて出す（12.5% のような小数の率も使える） */
@@ -218,7 +275,7 @@ function recalculateShop(shopData, page) {
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    calculateProfit, amazonDeductions, floorPercent, guessCategoryFromTitle, consumptionTaxRate, calculateTaxExcludedPrice,
+    calculateProfit, normalizeSellingSettings, isSelfShipping, sellingCost, amazonFees, amazonPayout, amazonDeductions, purchaseLimit, floorPercent, guessCategoryFromTitle, consumptionTaxRate, calculateTaxExcludedPrice,
     calculateShopPoints, getSubtotal, getTotalCoupon, calculateWholesaleCost, hasWholesalePrice, recalculateShopData,
   };
 }

@@ -398,7 +398,7 @@ async function handleFetchAmazonData(janCode, asin = null) {
   // 取得に失敗したときは、販売手数料を価格の15%（税抜）の概算にし、FBA配送手数料は不明（0）として警告を出す。
   // 手数料0円のまま粗利益を出すと、利益が多めに見えてしまうため。
   const ESTIMATED_REFERRAL_RATE = 0.15;
-  let feesData = { referralFee: 0, fbaFulfillmentFee: 0, totalFees: 0 };
+  let feesData = { referralFee: 0, closingFee: 0, fbaFulfillmentFee: 0 };
   let feesError = null; // 手数料に足りないものがあるときの目印（文は sidepanel.js の FEE_NOTES）
   if (amazonPrice && amazonPrice > 0) {
     try {
@@ -407,8 +407,8 @@ async function handleFetchAmazonData(janCode, asin = null) {
       console.log("ResearchDeck: 手数料取得に失敗。販売手数料15%の概算を使用します。", err.message);
       feesData = {
         referralFee: Math.round(amazonPrice * ESTIMATED_REFERRAL_RATE),
+        closingFee: 0,
         fbaFulfillmentFee: 0,
-        totalFees: 0,
       };
       feesError = "ESTIMATED_WITHOUT_FBA";
     }
@@ -417,11 +417,10 @@ async function handleFetchAmazonData(janCode, asin = null) {
   }
 
   // --- 手数料の計算（消費税 10% を足して、税込みにする。taxedFees を参照） ---
-  const { referralFee: referralFeeTaxed, fbaFulfillmentFee } = taxedFees(feesData); // FBA配送手数料も税込
+  const { referralFee: referralFeeTaxed, closingFee, fbaFulfillmentFee } = taxedFees(feesData); // どれも税込
   const monthlyStorageFeeVal = monthlyStorageFee; // 月間保管手数料（すでに税込）
 
-  // 各手数料を合計したFBA手数料合計
-  const totalFeesTaxed = referralFeeTaxed + fbaFulfillmentFee + monthlyStorageFeeVal;
+  // 手数料の合計と入金額は、出品方法（FBA か自己発送か）で変わるので、サイドパネルで出す（lib/cost-calculator.js）
 
   // --- ポイント（出品者負担） ---
   // Amazon価格に使った出品と同じだけポイントを付けて売ると、売れたときに「Amazonポイントの費用」として入金から引かれる
@@ -475,14 +474,13 @@ async function handleFetchAmazonData(janCode, asin = null) {
       fbaLowestPoints: offerBreakdown ? offerBreakdown.fbaLowestPoints : 0,
       fbmLowestPoints: offerBreakdown ? offerBreakdown.fbmLowestPoints : 0,
       amazonPoints: pointsCost, // Amazon価格に使った出品に付いているポイント（出品者負担として利益から引く）
-      payout: amazonPrice > 0 ? amazonPrice - totalFeesTaxed - pointsCost : null, // 入金額（販売価格 - 手数料合計 - ポイント）
       sameJanItems, // 同じ JAN の別の ASIN
       referralFee: referralFeeTaxed,
       referralFeeRate: amazonPrice > 0 ? (feesData.referralFee / amazonPrice) : ESTIMATED_REFERRAL_RATE,
+      closingFee, // カテゴリー成約料（本・CD・DVD など。かからない商品では 0）
       fbaFulfillmentFee: fbaFulfillmentFee,
       monthlyStorageFee: monthlyStorageFeeVal, // 月間保管手数料（個別の値、税込）
       monthlyStorageFeeDetails, // 保管手数料の計算内訳
-      totalFees: totalFeesTaxed, // 保管手数料加算後の手数料合計（税込）
       pricingError, // エラー内容をフロントへ伝播する
       feesError, // 手数料を取得できず概算にしたときの警告
       rawPricingData, // デバッグ用生データをフロントへ伝播する
@@ -517,10 +515,11 @@ async function handleFetchAmazonData(janCode, asin = null) {
 
 
 /**
- * getFeesEstimate の結果から、販売手数料と FBA配送手数料の税込みの額を出す
+ * getFeesEstimate の結果から、販売手数料・カテゴリー成約料・FBA配送手数料の税込みの額を出す
  * SP-API の応答は TaxAmount が 0 で返ってくるので、FinalFee が税込みかどうかは手数料ごとに違う。
  * - 販売手数料: FinalFee は税抜き（価格 × 料率）。取引明細では「基準額 + 税」に分かれる
  *   （LEGO の注文で 1,627 + 163）。そこで 1.1 を掛けて税込みにする。
+ * - カテゴリー成約料: 販売手数料と同じく税抜きとみて 1.1 を掛ける（実際の明細では未確認。違っていても利益は少なめに出る）。
  * - FBA配送手数料: FinalFee はすでに税込み。取引明細の出荷作業手数料「614 + 税 61 = 675」の合計が、
  *   同じ大きさの商品の FinalFee（675）と同じだった。そのまま使う。
  *   2.0.3〜3.0.1 はここにも 1.1 を掛けていて、1 割多く出ていた（B-LAB の報告で見つかった、2026-12-19）。
@@ -530,6 +529,7 @@ function taxedFees(feesData) {
   const TAX_RATE = 1.10;
   return {
     referralFee: Math.round(feesData.referralFeeTaxIncluded ?? (feesData.referralFee * TAX_RATE)),
+    closingFee: Math.round(feesData.closingFeeTaxIncluded ?? (feesData.closingFee * TAX_RATE)),
     fbaFulfillmentFee: Math.round(feesData.fbaFulfillmentFeeTaxIncluded ?? feesData.fbaFulfillmentFee),
   };
 }
@@ -553,6 +553,7 @@ async function handleEstimateFees(asin, price, points) {
   return {
     success: true,
     referralFee: taxed.referralFee,
+    closingFee: taxed.closingFee,
     fbaFulfillmentFee: taxed.fbaFulfillmentFee,
     referralFeeRate: feesData.referralFee / price,
     feesError: feesData.fbaFulfillmentFee > 0 ? null : "FBA_MISSING",

@@ -12,10 +12,10 @@ const NETGEAR_AMAZON = {
   asin: "B08QRJVQ6N", title: "ネットギア NETGEAR ギガビット8ポート アンマネージスイッチ GS308EP PoE+ 対応 62W",
   categoryName: "パソコン・周辺機器", janCode: "0606449153064",
   amazonPrice: 7290, priceSource: "カート価格", priceMode: "cart", priceFallbackNote: null, cartPrice: 7290,
-  amazonDirectPrice: null, fbaLowestPrice: 7290, fbmLowestPrice: 7480, payout: 6149, sameJanItems: [],
+  amazonDirectPrice: null, fbaLowestPrice: 7290, fbmLowestPrice: 7480, sameJanItems: [],
   referralFee: 673, referralFeeRate: 0.084, fbaFulfillmentFee: 430, monthlyStorageFee: 38,
   monthlyStorageFeeDetails: { isStandardSize: true, isApparel: false, isQ4: true, longestSide: 26, medianSide: 16, shortestSide: 5, weight: 0.8, volume: 2080, baseRate: 18.31 },
-  totalFees: 1141, pricingError: null, feesError: null,
+  pricingError: null, feesError: null,
   canSell: true, requiresApproval: false, restrictionReasons: [], approvalLink: null,
   numberOfNewOffers: 49, salesRank: 3057, estimatedMonthlySales: 98, salesEstimateConfidence: "中位", hasVariations: true,
 };
@@ -34,8 +34,8 @@ const SCENARIOS = {
     amazon: {
       ...NETGEAR_AMAZON, asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー", categoryName: "パソコン・周辺機器", janCode: "4900000000030",
       amazonPrice: 3280, priceSource: "FBA最安値", priceMode: "direct_fba", priceFallbackNote: "直販の出品が無いため、FBA の最安値を使いました。",
-      amazonDirectPrice: null, fbaLowestPrice: 3280, fbmLowestPrice: 3400, payout: 2518,
-      referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, monthlyStorageFeeDetails: null, totalFees: 762,
+      amazonDirectPrice: null, fbaLowestPrice: 3280, fbmLowestPrice: 3400,
+      referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, monthlyStorageFeeDetails: null,
       feesError: "ESTIMATED_WITHOUT_FBA",
       canSell: false, requiresApproval: true, approvalLink: "https://sellercentral.amazon.co.jp/hz/approvalrequest?asin=B0DM249793",
       restrictionReasons: ["このブランドの出品には申請が必要です。"],
@@ -54,21 +54,28 @@ const SCENARIOS = {
         { id: "21490", label: "通常サイズ 本体", janCode: null, price: 6600 },
       ],
     },
-    amazon: { ...NETGEAR_AMAZON, asin: "B0SKU00001", title: "見本 リンクルクリーム", categoryName: "ビューティー", janCode: "4901755678963", amazonPrice: 10800, payout: 9000, referralFee: 1100, fbaFulfillmentFee: 434, totalFees: 1572, hasVariations: false },
+    amazon: { ...NETGEAR_AMAZON, asin: "B0SKU00001", title: "見本 リンクルクリーム", categoryName: "ビューティー", janCode: "4901755678963", amazonPrice: 10800, referralFee: 1100, fbaFulfillmentFee: 434, hasVariations: false },
   },
   // 同じ JAN に3個セットと単品がある（先に3個セットが見つかる）・送料 550円
+  book: {
+    // カテゴリー成約料がかかる商品（税込 88円の見本）
+    pageTitle: "【楽天市場】見本の本",
+    site: { siteName: "楽天ブックス", pointsName: "獲得ポイント", extraPointName: "追加ポイント", extraPointRateDefault: 0, dotClass: "rakuten" },
+    shopData: { janCode: "9784000000000", price: 990, coupon: 0, rawPoints: 9, pointRate: 1, extraPointRate: 0, shippingFee: 0 },
+    amazon: { ...NETGEAR_AMAZON, asin: "4000000000", title: "見本の本", categoryName: "本", janCode: "9784000000000", amazonPrice: 1980, cartPrice: 1980, fbaLowestPrice: 1980, fbmLowestPrice: 1900, referralFee: 327, closingFee: 88, fbaFulfillmentFee: 288, monthlyStorageFee: 5, monthlyStorageFeeDetails: null, hasVariations: false },
+  },
   samejan: {
     site: RAKUTEN_SITE, pageTitle: "【楽天市場】サンプル ワイヤレスマウス 静音",
     shopData: { janCode: "4900000000030", price: 1980, points: 19, rawPoints: 19, coupon: 0, pointRate: 1, extraPointRate: 0, shippingFee: 550, netCost: 1961 },
     amazon: {
       ...NETGEAR_AMAZON, asin: "B0DM249795", title: "見本 ワイヤレスマウス 静音 グレー 3個セット", janCode: "4900000000030",
-      amazonPrice: 8280, payout: 6700, referralFee: 911, fbaFulfillmentFee: 631, monthlyStorageFee: 38, totalFees: 1580, hasVariations: false,
+      amazonPrice: 8280, referralFee: 911, fbaFulfillmentFee: 631, monthlyStorageFee: 38, hasVariations: false,
       sameJanItems: [{ asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー" }, { asin: "B0DM249794", title: "見本 ワイヤレスマウス 静音 グレー 2個セット" }],
     },
     amazonByAsin: {
       B0DM249793: {
         ...NETGEAR_AMAZON, asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー", janCode: "4900000000030",
-        amazonPrice: 3280, payout: 2518, referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, totalFees: 762, hasVariations: false, sameJanItems: [],
+        amazonPrice: 3280, referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, hasVariations: false, sameJanItems: [],
       },
     },
   },
@@ -78,8 +85,8 @@ const SCENARIOS = {
     shopData: { janCode: "4901085089286", price: 2980, points: 135, rawPoints: 135, coupon: 300, pointRate: 1, extraPointRate: 5, netCost: 2545 },
     amazon: {
       ...NETGEAR_AMAZON, asin: "B00ABCDEFG", title: "見本 緑茶 500ml×24本", categoryName: "食品・飲料・お酒", janCode: "4901085089286",
-      amazonPrice: 3580, priceSource: "カート価格", amazonDirectPrice: 3580, fbaLowestPrice: 3620, fbmLowestPrice: null, payout: 2701,
-      referralFee: 315, fbaFulfillmentFee: 514, monthlyStorageFee: 50, totalFees: 879, monthlyStorageFeeDetails: null,
+      amazonPrice: 3580, priceSource: "カート価格", amazonDirectPrice: 3580, fbaLowestPrice: 3620, fbmLowestPrice: null,
+      referralFee: 315, fbaFulfillmentFee: 514, monthlyStorageFee: 50, monthlyStorageFeeDetails: null,
       numberOfNewOffers: 12, salesRank: 812, estimatedMonthlySales: 640, salesEstimateConfidence: "上位", hasVariations: false,
     },
   },
@@ -87,15 +94,15 @@ const SCENARIOS = {
   amazon: {
     site: AMAZON_SITE, pageTitle: "Amazon.co.jp: 見本 ワイヤレスマウス",
     shopData: { asin: "B0DM249793", janCode: null, price: null, points: 0, rawPoints: 0, coupon: 0, pointRate: 0, extraPointRate: 0, netCost: null, monthlyBought: { count: 100, text: "過去1か月で100点以上購入" } },
-    amazon: { ...NETGEAR_AMAZON, asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー", janCode: "4900000000030", amazonPrice: 3280, payout: 2518, referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, totalFees: 762, hasVariations: false },
+    amazon: { ...NETGEAR_AMAZON, asin: "B0DM249793", title: "見本 ワイヤレスマウス 静音 グレー", janCode: "4900000000030", amazonPrice: 3280, referralFee: 328, fbaFulfillmentFee: 434, monthlyStorageFee: 0, hasVariations: false },
   },
   // Amazon価格を取れなかった（手で価格を入れると利益が出る）
   noprice: {
     site: RAKUTEN_SITE, pageTitle: "【楽天市場】NETGEAR GS308EP",
     shopData: { janCode: "0606449153064", price: 13800, points: 138, rawPoints: 138, coupon: 0, pointRate: 2.3, extraPointRate: 50, netCost: 13662 },
     amazon: {
-      ...NETGEAR_AMAZON, amazonPrice: null, priceSource: null, cartPrice: null, fbaLowestPrice: null, fbmLowestPrice: null, payout: null,
-      referralFee: 0, referralFeeRate: 0.15, fbaFulfillmentFee: 0, totalFees: 38,
+      ...NETGEAR_AMAZON, amazonPrice: null, priceSource: null, cartPrice: null, fbaLowestPrice: null, fbmLowestPrice: null,
+      referralFee: 0, referralFeeRate: 0.15, fbaFulfillmentFee: 0,
       pricingError: "カート価格も、出品の最安値もありません。",
     },
   },
@@ -123,7 +130,7 @@ const SCENARIOS = {
     shopData: { janCode: "4900000000030", price: 1480, points: 14, rawPoints: 14, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 1466 },
     amazon: {
       ...NETGEAR_AMAZON, asin: "B0SUBRANK01", title: "見本 ボタニカル化粧水 200ml（小分類順位のみ）", categoryName: "化粧水", janCode: "4900000000030",
-      amazonPrice: 2480, payout: 1790, referralFee: 273, fbaFulfillmentFee: 400, monthlyStorageFee: 17, totalFees: 690,
+      amazonPrice: 2480, referralFee: 273, fbaFulfillmentFee: 400, monthlyStorageFee: 17,
       numberOfNewOffers: 4, salesRank: 12, salesRankType: "classification", salesRankCategory: "化粧水",
       estimatedMonthlySales: null, salesEstimateConfidence: "", salesEstimateExcludedReason: "classification_only", hasVariations: false,
     },
@@ -134,7 +141,7 @@ const SCENARIOS = {
     shopData: { janCode: "4900000000030", price: 2200, points: 22, rawPoints: 22, coupon: 100, pointRate: 3, extraPointRate: 5, netCost: 1988 },
     amazon: {
       ...NETGEAR_AMAZON, asin: "B0KEEPASOLD", title: "見本 美容液 30ml（Keepa 連携・公式購入数）", categoryName: "ビューティー", janCode: "4900000000030",
-      amazonPrice: 3480, payout: 2680, referralFee: 383, fbaFulfillmentFee: 400, monthlyStorageFee: 17, totalFees: 800,
+      amazonPrice: 3480, referralFee: 383, fbaFulfillmentFee: 400, monthlyStorageFee: 17,
       numberOfNewOffers: 11, salesRank: 8420, salesRankType: "displayGroup", salesRankCategory: "ビューティー",
       estimatedMonthlySales: 300, salesEstimateConfidence: "", salesEstimateSource: "keepa_monthly_sold", salesEstimateIsLowerBound: true,
       salesEstimateStandard: 340,
@@ -154,7 +161,7 @@ const SCENARIOS = {
     shopData: { janCode: "4900000000030", price: 1100, points: 11, rawPoints: 11, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 1089 },
     amazon: {
       ...NETGEAR_AMAZON, asin: "B0KEEPATAIL", title: "見本 交換用フィルター 2個入（Keepa ロングテール）", categoryName: "家電＆カメラ", janCode: "4900000000030",
-      amazonPrice: 1980, payout: 1380, referralFee: 174, fbaFulfillmentFee: 410, monthlyStorageFee: 16, totalFees: 600,
+      amazonPrice: 1980, referralFee: 174, fbaFulfillmentFee: 410, monthlyStorageFee: 16,
       numberOfNewOffers: 3, salesRank: 74200, salesRankType: "displayGroup", salesRankCategory: "家電＆カメラ",
       estimatedMonthlySales: 18, salesEstimateConfidence: "下位", salesEstimateSource: "keepa_stats", salesEstimateIsLowerBound: false,
       salesEstimateStandard: 16,
@@ -174,7 +181,7 @@ const SCENARIOS = {
     shopData: { janCode: "4900000000030", price: 3200, points: 32, rawPoints: 32, coupon: 0, pointRate: 1, extraPointRate: 0, netCost: 3168 },
     amazon: {
       ...NETGEAR_AMAZON, asin: "B0KEEPASURG", title: "見本 限定ボードゲーム（一時高騰の注意）", categoryName: "おもちゃ", janCode: "4900000000030",
-      amazonPrice: 4980, payout: 3980, referralFee: 548, fbaFulfillmentFee: 434, monthlyStorageFee: 18, totalFees: 1000,
+      amazonPrice: 4980, referralFee: 548, fbaFulfillmentFee: 434, monthlyStorageFee: 18,
       numberOfNewOffers: 2, salesRank: 4200, salesRankType: "displayGroup", salesRankCategory: "おもちゃ",
       estimatedMonthlySales: 100, salesEstimateConfidence: "", salesEstimateSource: "keepa_monthly_sold", salesEstimateIsLowerBound: true,
       salesEstimateStandard: 210,
@@ -195,7 +202,7 @@ const SCENARIOS = {
     amazon: {
       ...NETGEAR_AMAZON, asin: "B0KEEPARISK", title: "見本 電動歯ブラシ 替えブラシ 8本入（直販復活・出品者急増）", categoryName: "ドラッグストア", janCode: "4900000000030",
       amazonPrice: 3980, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 3980, fbmLowestPrice: 4120,
-      payout: 3120, referralFee: 410, fbaFulfillmentFee: 434, monthlyStorageFee: 16, totalFees: 860,
+      referralFee: 410, fbaFulfillmentFee: 434, monthlyStorageFee: 16,
       numberOfNewOffers: 18, salesRank: 5200, salesRankType: "displayGroup", salesRankCategory: "ドラッグストア",
       estimatedMonthlySales: 200, salesEstimateConfidence: "", salesEstimateSource: "keepa_monthly_sold", salesEstimateIsLowerBound: true,
       salesEstimateStandard: 240,
@@ -216,7 +223,7 @@ const SCENARIOS = {
     amazon: {
       ...NETGEAR_AMAZON, asin: "B0KEEPABBOX", title: "見本 メーカー専売 プロテイン 1kg（独占セラー・カート消失）", categoryName: "ドラッグストア", janCode: "4900000000030",
       amazonPrice: 4980, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 4980, fbmLowestPrice: 5200,
-      payout: 4030, referralFee: 498, fbaFulfillmentFee: 434, monthlyStorageFee: 18, totalFees: 950,
+      referralFee: 498, fbaFulfillmentFee: 434, monthlyStorageFee: 18,
       numberOfNewOffers: 3, salesRank: 2800, salesRankType: "displayGroup", salesRankCategory: "ドラッグストア",
       estimatedMonthlySales: 400, salesEstimateConfidence: "", salesEstimateSource: "keepa_monthly_sold", salesEstimateIsLowerBound: true,
       salesEstimateStandard: 460,
@@ -247,7 +254,7 @@ const SCENARIOS = {
     amazon: {
       ...NETGEAR_AMAZON, asin: "B00NETSEA01", title: "見本 梅干しタブレット 24粒", categoryName: "食品・飲料・お酒", janCode: "4946842700219",
       amazonPrice: 680, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 680, fbmLowestPrice: 720,
-      payout: 302, referralFee: 60, fbaFulfillmentFee: 310, monthlyStorageFee: 8, totalFees: 378, monthlyStorageFeeDetails: null,
+      referralFee: 60, fbaFulfillmentFee: 310, monthlyStorageFee: 8, monthlyStorageFeeDetails: null,
       numberOfNewOffers: 6, salesRank: 4320, estimatedMonthlySales: 180, salesEstimateConfidence: "中位", hasVariations: false,
     },
   },
@@ -269,13 +276,13 @@ const SCENARIOS = {
       "4901301018755": {
         ...NETGEAR_AMAZON, asin: "B00NETSEA02", title: "見本 除菌トイレクリーナー 500ml", categoryName: "ドラッグストア", janCode: "4901301018755",
         amazonPrice: 980, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 980, fbmLowestPrice: 1050,
-        payout: 492, referralFee: 86, fbaFulfillmentFee: 390, monthlyStorageFee: 12, totalFees: 488, monthlyStorageFeeDetails: null,
+        referralFee: 86, fbaFulfillmentFee: 390, monthlyStorageFee: 12, monthlyStorageFeeDetails: null,
         numberOfNewOffers: 9, salesRank: 2150, estimatedMonthlySales: 320, salesEstimateConfidence: "中位", hasVariations: true,
       },
       "4900000000030": {
         ...NETGEAR_AMAZON, asin: "B00NETSEA03", title: "見本 除菌トイレクリーナー 500ml（旧パッケージ）", categoryName: "ドラッグストア", janCode: "4900000000030",
         amazonPrice: 1280, priceSource: "FBA最安値", amazonDirectPrice: null, fbaLowestPrice: 1280, fbmLowestPrice: 1350,
-        payout: 760, referralFee: 112, fbaFulfillmentFee: 396, monthlyStorageFee: 12, totalFees: 520, monthlyStorageFeeDetails: null,
+        referralFee: 112, fbaFulfillmentFee: 396, monthlyStorageFee: 12, monthlyStorageFeeDetails: null,
         numberOfNewOffers: 3, salesRank: 8900, estimatedMonthlySales: 75, salesEstimateConfidence: "中位", hasVariations: false,
       },
     },
@@ -293,7 +300,7 @@ const SCENARIOS = {
     amazon: {
       ...NETGEAR_AMAZON, asin: "B00SD000001", title: "見本 黒胡麻いわしせんべい 55g", categoryName: "食品・飲料・お酒", janCode: "4946842700219",
       amazonPrice: 780, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 780, fbmLowestPrice: 820,
-      payout: 392, referralFee: 68, fbaFulfillmentFee: 310, monthlyStorageFee: 10, totalFees: 388, monthlyStorageFeeDetails: null,
+      referralFee: 68, fbaFulfillmentFee: 310, monthlyStorageFee: 10, monthlyStorageFeeDetails: null,
       numberOfNewOffers: 5, salesRank: 5400, estimatedMonthlySales: 140, salesEstimateConfidence: "中位", hasVariations: false,
     },
   },
@@ -315,13 +322,13 @@ const SCENARIOS = {
       "4573634922735": {
         ...NETGEAR_AMAZON, asin: "B00SD000002", title: "見本 2WAY ボディバッグ ブラック", categoryName: "ファッション", janCode: "4573634922735",
         amazonPrice: 3300, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 3300, fbmLowestPrice: 3480,
-        payout: 2334, referralFee: 495, fbaFulfillmentFee: 455, monthlyStorageFee: 16, totalFees: 966, monthlyStorageFeeDetails: null,
+        referralFee: 495, fbaFulfillmentFee: 455, monthlyStorageFee: 16, monthlyStorageFeeDetails: null,
         numberOfNewOffers: 4, salesRank: 6200, estimatedMonthlySales: 90, salesEstimateConfidence: "中位", hasVariations: true,
       },
       "4901755678963": {
         ...NETGEAR_AMAZON, asin: "B00SD000003", title: "見本 2WAY ボディバッグ ネイビー", categoryName: "ファッション", janCode: "4901755678963",
         amazonPrice: 3480, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 3480, fbmLowestPrice: 3680,
-        payout: 2487, referralFee: 522, fbaFulfillmentFee: 455, monthlyStorageFee: 16, totalFees: 993, monthlyStorageFeeDetails: null,
+        referralFee: 522, fbaFulfillmentFee: 455, monthlyStorageFee: 16, monthlyStorageFeeDetails: null,
         numberOfNewOffers: 2, salesRank: 9800, estimatedMonthlySales: 55, salesEstimateConfidence: "中位", hasVariations: true,
       },
     },
@@ -341,7 +348,7 @@ const SCENARIOS = {
     amazon: {
       ...NETGEAR_AMAZON, asin: "B00SD000004", title: "見本 輸入フレグランスバー 85g", categoryName: "ビューティー", janCode: "0012044030042",
       amazonPrice: 1180, priceSource: "カート価格", amazonDirectPrice: null, fbaLowestPrice: 1180, fbmLowestPrice: 1280,
-      payout: 650, referralFee: 118, fbaFulfillmentFee: 400, monthlyStorageFee: 12, totalFees: 530, monthlyStorageFeeDetails: null,
+      referralFee: 118, fbaFulfillmentFee: 400, monthlyStorageFee: 12, monthlyStorageFeeDetails: null,
       numberOfNewOffers: 7, salesRank: 3400, estimatedMonthlySales: 160, salesEstimateConfidence: "中位", hasVariations: false,
     },
   },
@@ -354,7 +361,10 @@ const SCENARIOS = {
   const name = params.get("s") || "rakuten";
   const scenario = SCENARIOS[name];
   const theme = params.get("theme") || "auto";
-  const store = { rd_theme: theme, rd_fold: params.get("fold") === "all" ? { fees: true, details: true } : undefined };
+  // 利益の計算の設定。例: &selling={"sellMethod":"fbm","fbmCost":800,"targetRate":10}
+  let selling;
+  try { selling = JSON.parse(params.get("selling") || "null") || undefined; } catch { selling = undefined; }
+  const store = { rd_selling: selling, rd_theme: theme, rd_fold: params.get("fold") === "all" ? { fees: true, details: true } : undefined };
   const listeners = [];
   const noopEvent = { addListener() {} };
   const clone = (v) => (v == null ? v : JSON.parse(JSON.stringify(v)));
@@ -417,7 +427,7 @@ const SCENARIOS = {
           const referral = Math.round(base * rate);
           const fba = base <= 1000 ? 290 : 434;
           window.__feeRequests = (window.__feeRequests || 0) + 1;
-          return { success: true, referralFee: Math.round(referral * 1.1), fbaFulfillmentFee: Math.round(fba * 1.1), referralFeeRate: referral / message.price };
+          return { success: true, referralFee: Math.round(referral * 1.1), closingFee: scenario?.amazon?.closingFee || 0, fbaFulfillmentFee: Math.round(fba * 1.1), referralFeeRate: referral / message.price };
         }
         if (message.type !== "FETCH_AMAZON_DATA" || !scenario) return null;
         if (scenario.amazonNever) return new Promise(() => {});

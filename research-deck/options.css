@@ -237,6 +237,34 @@ h2 {
 .rd-saved-note { color: var(--rd-good); font-weight: 700; }
 .rd-saved-note[hidden] { display: none; }
 
+/* --- 数を入れる欄（利益の計算） --- */
+.rd-number-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 12px 16px; }
+.rd-number-field { display: flex; flex-direction: column; gap: 6px; }
+.rd-number-box {
+  display: flex;
+  align-items: center;
+  height: 40px;
+  padding: 0 12px;
+  font-size: 13px;
+  color: var(--rd-sub);
+  background: var(--rd-field);
+  border-bottom: 1px dashed var(--rd-sub);
+}
+.rd-number-box:focus-within { outline: 2px solid var(--rd-link); outline-offset: -2px; }
+.rd-number-box input {
+  all: unset;
+  flex: 1;
+  min-width: 0;
+  padding-right: 8px;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: right;
+  color: var(--rd-text);
+  appearance: textfield;
+}
+.rd-number-box input::placeholder { color: var(--rd-sub); font-weight: 600; }
+.rd-number-box input::-webkit-inner-spin-button { appearance: none; }
+
 /* --- 見た目の切り替え（3つから1つ） --- */
 .rd-segment { display: flex; flex-wrap: wrap; gap: 0; }
 .rd-segment label { cursor: pointer; }

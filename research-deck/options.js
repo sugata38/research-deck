@@ -191,6 +191,52 @@ themeRadios.forEach((radio) => {
 });
 
 // ============================================================
+// 利益の計算（chrome.storage.local の rd_selling に置く。sidepanel.js が読む）
+// 値のそろえ方は、サイドパネルと同じもの（lib/cost-calculator.js の normalizeSellingSettings）を使う
+// ============================================================
+const sellingForm = document.getElementById("rd-selling-form");
+const sellingSaved = document.getElementById("rd-selling-saved");
+const sellMethodRadios = document.querySelectorAll('input[name="rd-sell-method"]');
+const sellingInputs = {
+  targetRate: document.getElementById("rd-target-rate"),
+  minProfit: document.getElementById("rd-min-profit"),
+  fbaCost: document.getElementById("rd-fba-cost"),
+  fbmCost: document.getElementById("rd-fbm-cost"),
+};
+let sellingSavedTimer = null;
+
+function showSellingSettings(settings) {
+  sellMethodRadios.forEach((radio) => { radio.checked = radio.value === settings.sellMethod; });
+  for (const [key, input] of Object.entries(sellingInputs)) {
+    // 経費の 0円は、空欄（薄い 0）で出す。目標の 0 は「利益 0円まで」の意味なので、そのまま出す
+    input.value = settings[key] === null || (settings[key] === 0 && key.endsWith("Cost")) ? "" : settings[key];
+  }
+}
+
+chrome.storage.local.get("rd_selling").then(({ rd_selling: saved }) => showSellingSettings(normalizeSellingSettings(saved)));
+
+/** 欄の値を範囲に収めて保存し、保存した値を返す */
+function saveSellingSettings() {
+  const values = { sellMethod: document.querySelector('input[name="rd-sell-method"]:checked')?.value };
+  for (const [key, input] of Object.entries(sellingInputs)) {
+    const raw = parseFloat(input.value);
+    values[key] = Number.isFinite(raw) ? Math.min(Number(input.max), Math.max(0, raw)) : null;
+  }
+  const settings = normalizeSellingSettings(values);
+  chrome.storage.local.set({ rd_selling: settings }).then(() => {
+    sellingSaved.hidden = false;
+    clearTimeout(sellingSavedTimer);
+    sellingSavedTimer = setTimeout(() => { sellingSaved.hidden = true; }, 2000);
+  });
+  return settings;
+}
+
+// 打つたびに保存する（打ってすぐタブを閉じたり切り替えたりしても、残るように）。
+// 範囲に収めた値を欄に出すのは、打ち終わってから
+sellingForm.addEventListener("input", saveSellingSettings);
+sellingForm.addEventListener("change", () => showSellingSettings(saveSellingSettings()));
+
+// ============================================================
 // Keepa API 連携（任意・optional_host_permissions で必要な人だけ許可を取る）
 // ============================================================
 const KEEPA_API_ORIGIN = "https://api.keepa.com/*";

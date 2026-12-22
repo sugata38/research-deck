@@ -50,6 +50,15 @@ test("手数料: 正しく取れたときの額", async () => {
   const result = await ctx.getFeesEstimate("B000000000", 5000, "t");
   assert.equal(result.referralFee, 500);
   assert.equal(result.fbaFulfillmentFee, 434);
+  assert.equal(result.closingFee, 0);
+});
+
+test("手数料: 本・CD などのカテゴリー成約料も読み、税込みにする", async () => {
+  const ctx = loadSpApi({ Status: "Success", FeesEstimate: { FeeDetailList: [fee("ReferralFee", 300), fee("VariableClosingFee", 80), fee("PerItemFee", 0), fee("FBAFees", 288)] } });
+  const result = await ctx.getFeesEstimate("B000000000", 2000, "t");
+  assert.equal(result.closingFee, 80);
+  const taxedFees = vm.runInNewContext(`${read("background.js").match(/function taxedFees\([\s\S]*?\n\}/)[0]}; taxedFees`);
+  assert.deepEqual(plain(taxedFees(result)), { referralFee: 330, closingFee: 88, fbaFulfillmentFee: 288 });
 });
 
 // ------------------------------------------------------------
@@ -208,11 +217,11 @@ test("送料: 価格の横の表示と商品データから読む", () => {
 function loadPanel(siteName = "楽天市場", pageTitle = "") {
   const src = read("sidepanel.js");
   const names = [
-    "isWholesaleMode", "onAmazonPage", "updateCosts", "readCostInput", "setManualValue", "applyVariant", "carryOverInputs", "prepareShopData",
+    "isWholesaleMode", "onAmazonPage", "updateCosts", "readCostInput", "setManualValue", "applyVariant", "carryOverInputs", "applySellingSettings", "prepareShopData",
     "rememberAmazonData", "chosenAsin", "escapeHtml", "formatNumber", "formatPercent", "profitRateText", "amazonErrorText", "amazonAlerts",
     "isAmazonDirectOverpriced", "keepaPriceSurgeAlert", "keepaAmazonRestockAlert", "keepaExclusiveSellerAlert", "keepaBuyBoxLostAlert", "keepaOfferSurgeAlert",
   ];
-  const tables = ["AMAZON_ERRORS", "FEE_NOTES"].map((name) => src.match(new RegExp(`const ${name} = \\{[\\s\\S]*?\\n\\};`))[0]).join("\n");
+  const tables = ["AMAZON_ERRORS", "FEE_NOTES", "FEE_NOTES_SELF_SHIPPING"].map((name) => src.match(new RegExp(`const ${name} = \\{[\\s\\S]*?\\n\\};`))[0]).join("\n");
   const code = names.map((name) => {
     const match = src.match(new RegExp(`function ${name}\\([\\s\\S]*?\\n\\}`));
     assert.ok(match, `sidepanel.js に ${name} が見つかりません`);
@@ -220,7 +229,7 @@ function loadPanel(siteName = "楽天市場", pageTitle = "") {
   }).join("\n");
   const ctx = vm.createContext({ console: quiet });
   const mode = siteName === "NETSEA" ? "wholesale" : "retail";
-  vm.runInContext(`let provider = ${JSON.stringify({ siteName, mode, extraPointRateDefault: 0 })}; let currentPageTitle = ${JSON.stringify(pageTitle)}; let currentAmazonData = null; const lastShopData = new Map();\n${read("lib/cost-calculator.js")}\n${tables}\n${code}`, ctx);
+  vm.runInContext(`let provider = ${JSON.stringify({ siteName, mode, extraPointRateDefault: 0 })}; let currentPageTitle = ${JSON.stringify(pageTitle)}; let currentAmazonData = null; const lastShopData = new Map();\n${read("lib/cost-calculator.js")}\nlet sellingSettings = normalizeSellingSettings(null);\n${tables}\n${code}`, ctx);
   return ctx;
 }
 
@@ -393,7 +402,7 @@ test("価格を読み取れない: 0円の仕入れとして利益を出さな�
 
 test("注意: 見出しに判断の数字を入れ、詳しい説明を分ける", () => {
   const panel = loadPanel();
-  const alerts = (more) => plain(panel.amazonAlerts({ amazonPrice: 5000, ...more }));
+  const alerts = (more, selling = { sellMethod: "fba" }) => plain(panel.amazonAlerts({ amazonPrice: 5000, ...more }, selling));
   assert.deepEqual(alerts({}), []);
   assert.deepEqual(alerts({ error: "PRODUCT_NOT_FOUND", feesError: "FBA_MISSING" }), []);
   assert.equal(alerts({ feesError: "FBA_MISSING" })[0].title, "実際の利益は表示より少なくなります");
@@ -421,4 +430,75 @@ test("エラー文: 英語の応答を画面に出さず、次にすることを
   const panel = loadPanel();
   assert.match(panel.amazonErrorText({ error: "SP-API_REAUTH_REQUIRED" }), /連携が切れています/);
   assert.equal(panel.amazonErrorText({ error: "<b>x</b>" }), "&lt;b&gt;x&lt;/b&gt;");
+});
+
+// ------------------------------------------------------------
+// 売り方（FBA・自己発送）と経費、仕入れ上限額
+// ------------------------------------------------------------
+
+const AMAZON = { amazonPrice: 3280, amazonPoints: 30, referralFee: 328, closingFee: 88, fbaFulfillmentFee: 434, monthlyStorageFee: 20 };
+
+test("売り方: 設定が無い・おかしいときは、FBA・経費 0円・目標なし（これまでと同じ計算）", () => {
+  const { normalizeSellingSettings } = loadPanel();
+  const empty = { sellMethod: "fba", fbaCost: 0, fbmCost: 0, targetRate: null, minProfit: null };
+  for (const saved of [undefined, null, "fbm", {}, { sellMethod: "x", fbaCost: -5, fbmCost: "800", targetRate: 101, minProfit: NaN }]) {
+    assert.deepEqual(plain(normalizeSellingSettings(saved)), empty);
+  }
+  const saved = { sellMethod: "fbm", fbaCost: 50.9, fbmCost: 800, targetRate: 12.5, minProfit: 0 };
+  assert.deepEqual(plain(normalizeSellingSettings(saved)), { ...saved, fbaCost: 50 });
+});
+
+test("売り方: FBA は納品の費用を、自己発送は送料・梱包だけを引き、FBA と保管の手数料は引かない", () => {
+  const panel = loadPanel();
+  const costs = { fbaCost: 50, fbmCost: 800 };
+  const fba = { sellMethod: "fba", ...costs };
+  const fbm = { sellMethod: "fbm", ...costs };
+  assert.equal(panel.amazonFees(AMAZON, fba), 870);
+  assert.equal(panel.amazonPayout(AMAZON, fba), 2380);
+  assert.equal(panel.calculateProfit(3280, panel.amazonDeductions(AMAZON, fba), 1500).profit, 830);
+  assert.equal(panel.amazonFees(AMAZON, fbm), 416);
+  assert.equal(panel.amazonPayout(AMAZON, fbm), 2834);
+  assert.equal(panel.calculateProfit(3280, panel.amazonDeductions(AMAZON, fbm), 1500).profit, 534);
+  assert.equal(panel.amazonPayout({ ...AMAZON, amazonPrice: null }, fba), null);
+});
+
+test("仕入れ上限額: 上限ちょうどなら目標に届き、1円高いと届かない", () => {
+  const panel = loadPanel();
+  const fba = { sellMethod: "fba", fbaCost: 50, fbmCost: 0 };
+  for (const [targetRate, minProfit] of [[10, null], [12.5, null], [null, 500], [10, 500], [30, 500], [0, null], [null, 0]]) {
+    const limit = panel.purchaseLimit(AMAZON, fba, { targetRate, minProfit });
+    const reached = (cost) => {
+      const profit = 3280 - panel.amazonDeductions(AMAZON, fba) - cost;
+      return profit >= (3280 * (targetRate || 0)) / 100 && profit >= (minProfit || 0);
+    };
+    assert.ok(reached(limit) && !reached(limit + 1), `利益率 ${targetRate}%・最低利益 ${minProfit}円 → ${limit}`);
+  }
+  assert.equal(panel.purchaseLimit(AMAZON, fba, { targetRate: null, minProfit: null }), null, "目標が無ければ出さない");
+  assert.equal(panel.purchaseLimit({ ...AMAZON, amazonPrice: null }, fba, { targetRate: 10, minProfit: null }), null);
+  assert.ok(panel.purchaseLimit(AMAZON, fba, { targetRate: null, minProfit: 5000 }) < 0, "0円で仕入れても届かない");
+});
+
+test("売り方: 商品ごとに変えた値は、読み直しても設定を変えても残る", () => {
+  const panel = loadPanel();
+  const page = () => ({ pageId: "p1", shopData: shop({}) });
+  const data = panel.prepareShopData(1, page());
+  assert.deepEqual([data.sellMethod, data.fbaCost, data.fbmCost], ["fba", 0, 0]);
+  panel.setManualValue(data, "sellMethod", "fbm");
+  panel.setManualValue(data, "fbmCost", 700);
+  vm.runInContext("sellingSettings = normalizeSellingSettings({ sellMethod: 'fba', fbaCost: 60, fbmCost: 900 })", panel);
+  panel.applySellingSettings(data);
+  assert.deepEqual([data.sellMethod, data.fbaCost, data.fbmCost], ["fbm", 60, 700]);
+  panel.__data = data;
+  vm.runInContext("lastShopData.set(1, __data)", panel);
+  const reread = panel.prepareShopData(1, page());
+  assert.deepEqual([reread.sellMethod, reread.fbaCost, reread.fbmCost], ["fbm", 60, 700]);
+});
+
+test("注意: 自己発送では FBA の手数料の注意を出さず、送料が 0円なら知らせる", () => {
+  const panel = loadPanel();
+  const titles = (feesError, selling) => plain(panel.amazonAlerts({ amazonPrice: 5000, feesError }, selling)).map((a) => a.title);
+  assert.deepEqual(titles("FBA_MISSING", { sellMethod: "fba" }), ["実際の利益は表示より少なくなります"]);
+  assert.deepEqual(titles("FBA_MISSING", { sellMethod: "fbm", fbmCost: 700 }), []);
+  assert.deepEqual(titles("ESTIMATED_WITHOUT_FBA", { sellMethod: "fbm", fbmCost: 700 }), ["手数料は概算です"]);
+  assert.deepEqual(titles(null, { sellMethod: "fbm", fbmCost: 0 }), ["自己発送の送料が 0円です"]);
 });

@@ -224,6 +224,17 @@ function setupFolds(elements = document.querySelectorAll("#rd-dashboard details[
   });
 }
 
+// 設定画面の「利益の計算」（chrome.storage.local の rd_selling）。出品方法・経費のはじめの値と、目標の利益
+let sellingSettings = normalizeSellingSettings(null);
+const SELLING_COST_LABELS = { fba: "納品の費用", fbm: "送料・梱包" };
+
+/** 出品方法と経費を、設定画面の値にする（この商品で手で変えたものは、そのまま） */
+function applySellingSettings(shopData) {
+  for (const key of ["sellMethod", "fbaCost", "fbmCost"]) {
+    if (!(shopData._manual && shopData._manual[key])) shopData[key] = sellingSettings[key];
+  }
+}
+
 /**
  * コピーできる JAN・ASIN の中身
  */
@@ -389,7 +400,7 @@ function verdictHtml(shopData, amazonData) {
     </section>`;
   }
 
-  const profitData = calculateProfit(amazonData.amazonPrice, amazonDeductions(amazonData), shopData.netCost);
+  const profitData = calculateProfit(amazonData.amazonPrice, amazonDeductions(amazonData, shopData), shopData.netCost);
   const tone = verdictTone(profitData.profit);
 
 
@@ -412,14 +423,37 @@ function verdictHtml(shopData, amazonData) {
       </div>
       <div class="rd-grid3">
         <div class="rd-kv"><div class="rd-k"${keepaPriceTipAttr(amazonData.keepaStats)}>Amazon価格</div>${priceCellHtml(amazonData)}</div>
-        <div class="rd-kv"><div class="rd-k">実質仕入れ値</div><div class="rd-v" id="rd-amazon-net-cost">${formatYen(shopData.netCost)}</div></div>
-        <div class="rd-kv"><div class="rd-k" data-tip="Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料と、ポイント（出品者負担）を引いた額です">入金額</div><div class="rd-v" id="rd-amazon-payout">${amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---"}</div></div>
+        <div class="rd-kv"><div class="rd-k">実質仕入れ値</div><div class="rd-v" id="rd-amazon-net-cost">${formatYen(shopData.netCost)}</div><div class="rd-src rd-cost-limit" id="rd-cost-limit" hidden></div></div>
+        <div class="rd-kv"><div class="rd-k" id="rd-payout-label" data-tip="${payoutTip(shopData)}">入金額</div><div class="rd-v" id="rd-amazon-payout">${formatYen(amazonPayout(amazonData, shopData))}</div></div>
         <div class="rd-kv"><div class="rd-k">月間販売の目安</div>${salesHtml}</div>
         <div class="rd-kv"><div class="rd-k">ランキング</div>${rankCellHtml(amazonData)}</div>
         <div class="rd-kv"><div class="rd-k"${keepaOfferCountTipAttr(amazonData.keepaStats)}>出品者（新品）</div><div class="rd-v">${amazonData.numberOfNewOffers !== null && amazonData.numberOfNewOffers !== undefined ? `${amazonData.numberOfNewOffers}人` : "---"}</div></div>
       </div>
       ${reasonsHtml}
     </section>`;
+}
+
+/** 入金額の説明（出品方法で、引く手数料が変わる） */
+function payoutTip(shopData) {
+  return isSelfShipping(shopData)
+    ? "Amazon価格から、販売手数料と、ポイント（出品者負担）を引いた額です。送料・梱包の費用は引いていません（粗利益からは引いています）"
+    : "Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料と、ポイント（出品者負担）を引いた額です";
+}
+
+/** 実質仕入れ値の下に、目標の利益を残せる上限を出す（設定画面で目標を決めたときだけ）。超えていたら赤くする */
+function paintCostLimit(shopData, amazonData) {
+  const el = document.getElementById("rd-cost-limit");
+  if (!el) return;
+  const limit = purchaseLimit(amazonData, shopData, sellingSettings);
+  el.hidden = limit === null;
+  if (limit === null) return;
+  el.textContent = limit < 0 ? "目標に届かない" : `上限 ${formatYen(limit)}`;
+  el.classList.toggle("rd-loss-text", limit < 0 || (shopData.netCost !== null && shopData.netCost > limit));
+  const { targetRate, minProfit } = sellingSettings;
+  const target = [targetRate !== null && `利益率 ${targetRate}%`, minProfit !== null && `最低利益 ¥${formatNumber(minProfit)}`].filter(Boolean).join("・");
+  el.setAttribute("data-tip", limit < 0
+    ? `仕入れ値が 0円でも、目標（${target}）に届きません。目標は設定画面で変えられます`
+    : `目標（${target}）の利益を残せる、実質仕入れ値の上限です。目標は設定画面で変えられます`);
 }
 
 /** 利益率の文字。仕入れの価格が分からないとき（netCost が null）は、その理由か、入れるものを案内する */
@@ -437,13 +471,14 @@ function profitRateClass(profitRate) {
 /**
  * 入力欄を変えたあとに、結論の帯の実質仕入れ値・粗利・利益率・地の色を出し直す
  */
-function paintProfit(amazonData, netCost) {
+function paintProfit(shopData, amazonData) {
+  const { netCost } = shopData;
   const amazonNetCostEl = document.getElementById("rd-amazon-net-cost");
   if (amazonNetCostEl) amazonNetCostEl.textContent = formatYen(netCost);
 
   // Amazon のデータが無い・取れなかったときは、帯に粗利の欄が無い（価格が無いだけのときは「---」に戻す）
   if (!amazonData || amazonData.error) return;
-  const profitData = calculateProfit(amazonData.amazonPrice, amazonDeductions(amazonData), netCost);
+  const profitData = calculateProfit(amazonData.amazonPrice, amazonDeductions(amazonData, shopData), netCost);
   const profitEl = document.getElementById("rd-amazon-profit");
   if (profitEl) profitEl.textContent = profitData.profit !== null ? formatYen(profitData.profit) : "---";
   const profitRateEl = document.getElementById("rd-amazon-profit-rate");
@@ -456,6 +491,7 @@ function paintProfit(amazonData, netCost) {
   if (verdictEl) verdictEl.className = `rd-verdict ${tone.cls}${amazonData.feesPending ? " rd-pending" : ""}`;
   // 「黒字」「赤字」の文字は出さない（金額のマイナスと色で分かるため）。マウスを乗せたときの説明にだけ入れる
   if (profitEl) profitEl.title = `粗利益（${tone.label}）`;
+  paintCostLimit(shopData, amazonData);
 }
 
 /**
@@ -639,6 +675,18 @@ const FEE_NOTES = {
   SCALED: {
     title: "手数料は概算です",
     body: "入れた価格の手数料を Amazon に聞けませんでした。販売手数料は取得した価格のときの割合、FBA配送手数料は取得した価格のときの額で計算しています。",
+  },
+};
+
+// 自己発送では FBA配送手数料がかからないので、注意の文が変わる（FBA_MISSING は出さない）
+const FEE_NOTES_SELF_SHIPPING = {
+  ESTIMATED_WITHOUT_FBA: {
+    title: "手数料は概算です",
+    body: "手数料を取得できなかったため、販売手数料は価格の15%の概算です。",
+  },
+  SCALED: {
+    title: "手数料は概算です",
+    body: "入れた価格の手数料を Amazon に聞けませんでした。販売手数料は取得した価格のときの割合で計算しています。",
   },
 };
 
@@ -872,14 +920,18 @@ function keepaOfferSurgeAlert(amazonData) {
  * それぞれ { title: 1行の見出し, body: 押すと開く詳しい説明 }
  * Amazon のデータそのものを取れなかったとき（error）は、結論の帯の中に出す
  */
-function amazonAlerts(amazonData) {
+function amazonAlerts(amazonData, shopData) {
   if (!amazonData || amazonData.error) return [];
   return [
     amazonData.pricingError && {
       title: "Amazon価格を取得できませんでした",
       body: `${amazonData.pricingError}Amazon価格の欄に価格を入れると、利益を計算できます。`,
     },
-    FEE_NOTES[amazonData.feesError],
+    (isSelfShipping(shopData) ? FEE_NOTES_SELF_SHIPPING : FEE_NOTES)[amazonData.feesError],
+    isSelfShipping(shopData) && !(sellingCost(shopData) > 0) && {
+      title: "自己発送の送料が 0円です",
+      body: "お客様に送る費用を引いていないため、実際の利益は表示より少なくなります。「売り方」の「送料・梱包」に入れてください。設定画面で、いつもの額を決めておくこともできます。",
+    },
     amazonData.priceFallbackNote && { title: "代わりの価格で計算しています", body: amazonData.priceFallbackNote },
     keepaPriceSurgeAlert(amazonData),
     keepaAmazonRestockAlert(amazonData),
@@ -889,15 +941,15 @@ function amazonAlerts(amazonData) {
   ].filter(Boolean);
 }
 
-function alertsHtml(amazonData) {
-  return amazonAlerts(amazonData).map(({ title, body }) =>
+function alertsHtml(amazonData, shopData) {
+  return amazonAlerts(amazonData, shopData).map(({ title, body }) =>
     `<details class="rd-fold rd-alert"><summary>${escapeHtml(title)}</summary><p>${escapeHtml(body)}</p></details>`).join("");
 }
 
 /** 注意を描き直す。中身が同じなら触らない（開いた詳細が、価格を打つたびに閉じないように） */
-function paintAlerts(amazonData) {
+function paintAlerts(amazonData, shopData) {
   const alerts = document.getElementById("rd-alerts");
-  const html = alertsHtml(amazonData);
+  const html = alertsHtml(amazonData, shopData);
   if (!alerts || alerts._html === html) return;
   alerts.innerHTML = html;
   alerts._html = html;
@@ -1018,21 +1070,48 @@ function purchaseSectionHtml(shopData) {
 }
 
 /**
- * 手数料（税込）の明細。たためる
+ * 売り方: 出品方法（FBA か自己発送か）と、1出品あたりの経費。はじめの値は設定画面の「利益の計算」
+ * 経費の欄は出品方法ごとに持ち、選んでいるほうだけを出す
  */
-function feesHtml(amazonData) {
+function sellingSectionHtml(shopData) {
+  const selfShipping = isSelfShipping(shopData);
+  return `
+    <div class="rd-band"><span>売り方</span><span class="rd-band-note">Amazon の1出品あたり</span></div>
+    <section class="rd-sec">
+      <div class="rd-grid2">
+        <div class="rd-field">
+          <div class="rd-field-label" id="rd-sell-method-label">出品方法</div>
+          <div class="rd-tax-segment" role="radiogroup" aria-labelledby="rd-sell-method-label">
+            <label><input type="radio" name="rd-sell-method" value="fba"${selfShipping ? "" : " checked"}><span>FBA</span></label>
+            <label><input type="radio" name="rd-sell-method" value="fbm"${selfShipping ? " checked" : ""}><span>自己発送</span></label>
+          </div>
+        </div>
+        <div id="rd-fba-cost-field"${selfShipping ? " hidden" : ""}>${stepperHtml({ label: SELLING_COST_LABELS.fba, inputId: "rd-input-fba-cost", value: shopData.fbaCost, step: 10, unit: "円", title: "FBA 倉庫に送る送料や梱包の費用を、1出品あたり（税込）で入れます", buttons: false })}</div>
+        <div id="rd-fbm-cost-field"${selfShipping ? "" : " hidden"}>${stepperHtml({ label: SELLING_COST_LABELS.fbm, inputId: "rd-input-fbm-cost", value: shopData.fbmCost, step: 10, unit: "円", title: "お客様に送る送料と梱包の費用を、1出品あたり（税込）で入れます", buttons: false })}</div>
+      </div>
+    </section>`;
+}
+
+/**
+ * 手数料と経費（税込）の明細。たためる
+ */
+function feesHtml(amazonData, shopData) {
+  const selfShipping = isSelfShipping(shopData);
+  const row = (label, value) => `<div class="rd-r"><span class="rd-k">${label}</span><span class="rd-v">${formatMinusYen(value)}</span></div>`;
   const storageTip = amazonData.monthlyStorageFeeDetails
     ? ` data-tip="${escapeHtml(generateStorageFeeTooltipText(amazonData.monthlyStorageFeeDetails))}"`
     : "";
   return `
     <details class="rd-fold" data-fold="fees" ${foldAttr("fees")}>
-      <summary class="rd-band"><span>手数料（税込）</span><span class="rd-band-note">合計 ${formatMinusYen(amazonData.totalFees)}</span></summary>
+      <summary class="rd-band"><span>手数料と経費（税込）</span><span class="rd-band-note">合計 ${formatMinusYen(amazonFees(amazonData, shopData) + sellingCost(shopData))}</span></summary>
       <section class="rd-sec rd-rows">
-        <div class="rd-r"><span class="rd-k">販売手数料${amazonData.feesPending ? "（見積もり中）" : amazonData.feesError && amazonData.feesError !== "FBA_MISSING" ? "（概算）" : ""}</span><span class="rd-v">${formatMinusYen(amazonData.referralFee)}</span></div>
-        <div class="rd-r"><span class="rd-k">FBA配送手数料</span><span class="rd-v">${formatMinusYen(amazonData.fbaFulfillmentFee)}</span></div>
-        <div class="rd-r"><span class="rd-k"><span${storageTip}>月間保管手数料（1か月）</span></span><span class="rd-v">${formatMinusYen(amazonData.monthlyStorageFee)}</span></div>
+        ${row(`販売手数料${amazonData.feesPending ? "（見積もり中）" : amazonData.feesError && amazonData.feesError !== "FBA_MISSING" ? "（概算）" : ""}`, amazonData.referralFee)}
+        ${amazonData.closingFee > 0 ? row(`<span data-tip="本・CD・DVD などにかかる、1点ごとの手数料です">カテゴリー成約料</span>`, amazonData.closingFee) : ""}
+        ${selfShipping ? "" : row("FBA配送手数料", amazonData.fbaFulfillmentFee)}
+        ${selfShipping ? "" : row(`<span${storageTip}>月間保管手数料（1か月）</span>`, amazonData.monthlyStorageFee)}
         ${amazonData.amazonPoints > 0 ? `<div class="rd-r"><span class="rd-k" data-tip="Amazon価格に使った出品に付いているポイントです（手で変えたときは、入れたポイントです）。同じだけ付けて売ると、売れたときに「Amazonポイントの費用」として入金から引かれます。手数料ではないので、上の合計には入りません">ポイント（出品者負担）</span><span class="rd-v">${formatMinusYen(amazonData.amazonPoints)}</span></div>` : ""}
-        <div class="rd-r rd-total"><span class="rd-k" data-tip="Amazon価格から、販売手数料・FBA配送手数料・月間保管手数料と、ポイント（出品者負担）を引いた額です">入金額</span><span class="rd-v">${amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---"}</span></div>
+        <div class="rd-r rd-total"><span class="rd-k" data-tip="${payoutTip(shopData)}">入金額</span><span class="rd-v">${formatYen(amazonPayout(amazonData, shopData))}</span></div>
+        ${row(SELLING_COST_LABELS[shopData.sellMethod], sellingCost(shopData))}
       </section>
     </details>`;
 }
@@ -1046,7 +1125,7 @@ function feesHtml(amazonData) {
 // ============================================================
 
 // 取得した値のうち、手で変えると変わるもの（「戻す」で戻す）
-const PRICE_KEYS = ["amazonPrice", "amazonPoints", "referralFee", "referralFeeRate", "fbaFulfillmentFee", "totalFees", "payout", "feesError", "priceSource", "priceFallbackNote", "pricingError"];
+const PRICE_KEYS = ["amazonPrice", "amazonPoints", "referralFee", "referralFeeRate", "closingFee", "fbaFulfillmentFee", "feesError", "priceSource", "priceFallbackNote", "pricingError"];
 const FEE_ESTIMATE_DELAY_MS = 600; // 打ち終わるのを待ってから聞く
 const MAX_MANUAL_PRICE = 10000000;
 const feeRequests = new WeakMap(); // amazonData → { seq, timer }。新しい入力のあとに来た古い答えを捨てるため
@@ -1085,14 +1164,13 @@ function parseYenInput(text, empty) {
   return /^\d+$/.test(t) ? Number(t) : NaN;
 }
 
-/** 手で入れた価格・ポイント・手数料（税込）を amazonData に入れ、入金額と合計を出し直す */
-function applyManualPrice(amazonData, price, points, referralFee, fbaFulfillmentFee) {
+/** 手で入れた価格・ポイントと、そのときの手数料（税込）を amazonData に入れる */
+function applyManualPrice(amazonData, price, points, { referralFee, closingFee, fbaFulfillmentFee }) {
   amazonData.amazonPrice = price;
   amazonData.amazonPoints = points;
   amazonData.referralFee = referralFee;
+  amazonData.closingFee = closingFee || 0;
   amazonData.fbaFulfillmentFee = fbaFulfillmentFee;
-  amazonData.totalFees = referralFee + fbaFulfillmentFee + (amazonData.monthlyStorageFee || 0);
-  amazonData.payout = price - amazonData.totalFees - points;
   amazonData.priceSource = "手入力";
   amazonData.priceFallbackNote = null;
   amazonData.pricingError = null;
@@ -1107,14 +1185,15 @@ function restoreFetchedPrice(amazonData) {
 }
 
 /**
- * 価格が変わったときに、結論の帯の数字・注意・手数料の帯を書き換える。
+ * 価格や売り方が変わったときに、結論の帯の数字・注意・手数料の帯を書き換える。
  * 帯そのものは描き直さないので、打っている欄はそのまま（打っている欄の文字も書き換えない）
  */
 function paintAmazonPrice(shopData, amazonData) {
   if (currentAmazonData !== amazonData) return; // 別のタブを見ているときは描かない（戻ったときに、この値で描く）
-  paintProfit(amazonData, shopData.netCost);
+  paintProfit(shopData, amazonData);
   const payoutEl = document.getElementById("rd-amazon-payout");
-  if (payoutEl) payoutEl.textContent = amazonData.payout !== null && amazonData.payout !== undefined ? formatYen(amazonData.payout) : "---";
+  if (payoutEl) payoutEl.textContent = formatYen(amazonPayout(amazonData, shopData));
+  document.getElementById("rd-payout-label")?.setAttribute("data-tip", payoutTip(shopData));
   const srcEl = document.getElementById("rd-price-src");
   if (srcEl) srcEl.textContent = priceSourceLabel(amazonData);
   const resetEl = document.getElementById("rd-price-reset");
@@ -1130,10 +1209,10 @@ function paintAmazonPrice(shopData, amazonData) {
     pointsInput.value = formatNumber(amazonData.amazonPoints || 0);
     setInputError(pointsInput, null);
   }
-  paintAlerts(amazonData);
+  paintAlerts(amazonData, shopData);
   const fees = document.querySelector('#rd-dashboard details[data-fold="fees"]');
   if (fees) {
-    fees.outerHTML = feesHtml(amazonData);
+    fees.outerHTML = feesHtml(amazonData, shopData);
     setupFolds(document.querySelectorAll('#rd-dashboard details[data-fold="fees"]'));
   }
 }
@@ -1229,9 +1308,8 @@ function onManualPriceInput(shopData, amazonData, priceInput, pointsInput) {
   const approxReferral = fetched.amazonPrice > 0
     ? Math.round(fetched.referralFee * price / fetched.amazonPrice)
     : Math.round(price * 0.15 * 1.1);
-  const approxFba = fetched.fbaFulfillmentFee || 0;
   amazonData.manualPrice = { price, points };
-  applyManualPrice(amazonData, price, points, approxReferral, approxFba);
+  applyManualPrice(amazonData, price, points, { referralFee: approxReferral, closingFee: fetched.closingFee, fbaFulfillmentFee: fetched.fbaFulfillmentFee || 0 });
   amazonData.feesError = null;
   amazonData.feesPending = true;
   paintAmazonPrice(shopData, amazonData);
@@ -1247,7 +1325,7 @@ function onManualPriceInput(shopData, amazonData, priceInput, pointsInput) {
     if (seq !== req.seq) return; // あとから別の値が入った
     amazonData.feesPending = false;
     if (result && result.success) {
-      applyManualPrice(amazonData, price, points, result.referralFee, result.fbaFulfillmentFee);
+      applyManualPrice(amazonData, price, points, result);
       amazonData.referralFeeRate = result.referralFeeRate;
       amazonData.feesError = result.feesError || null;
     } else {
@@ -1481,7 +1559,7 @@ function renderDashboard(shopData, amazonData) {
       ${verdictHtml(shopData, amazonData)}
       <div class="rd-alerts" id="rd-alerts" role="status"></div>
       ${isAmazonPage ? purchaseSectionHtml(shopData) : (isWholesale ? wholesaleSectionHtml(shopData) : shopSectionHtml(shopData))}
-      ${amazonData && !amazonData.error ? feesHtml(amazonData) + detailsHtml(amazonData) : ""}
+      ${amazonData && !amazonData.error ? sellingSectionHtml(shopData) + feesHtml(amazonData, shopData) + detailsHtml(amazonData) : ""}
     </main>
   `;
 
@@ -1578,8 +1656,21 @@ function renderDashboard(shopData, amazonData) {
     onCostChange();
   }));
 
+  // 売り方（出品方法と経費）
+  if (amazonData && !amazonData.error) {
+    const onSellingChange = () => paintAmazonPrice(shopData, amazonData);
+    for (const spec of SELLING_INPUTS) bindCostInput(shopData, spec, onSellingChange);
+    document.querySelectorAll('input[name="rd-sell-method"]').forEach((radio) => radio.addEventListener("change", () => {
+      if (!radio.checked) return;
+      setManualValue(shopData, "sellMethod", radio.value === "fbm" ? "fbm" : "fba");
+      document.getElementById("rd-fba-cost-field").hidden = isSelfShipping(shopData);
+      document.getElementById("rd-fbm-cost-field").hidden = !isSelfShipping(shopData);
+      onSellingChange();
+    }));
+  }
+
   paintCosts(shopData, amazonData); // 内訳の数字を入れる
-  paintAlerts(amazonData);
+  paintAlerts(amazonData, shopData);
 }
 
 // 仕入れ条件の入力欄。key は shopData に入れる名前、buttons は −・+ のボタンの id の先頭
@@ -1606,6 +1697,11 @@ const WHOLESALE_INPUTS = [
   { key: "packSize", id: "rd-input-pack-size", buttons: "rd-pack-size", integer: true, min: 1, max: 1000 },
   { key: "shippingPerUnit", id: "rd-input-shipping", integer: true },
   { key: "unitsPerListing", id: "rd-input-units-per-listing", buttons: "rd-units-per-listing", integer: true, min: 1, max: 1000 },
+];
+
+const SELLING_INPUTS = [
+  { key: "fbaCost", id: "rd-input-fba-cost", integer: true },
+  { key: "fbmCost", id: "rd-input-fbm-cost", integer: true },
 ];
 
 /** 欄の文字を、範囲に収めた数にする（空や数でないものは empty） */
@@ -1677,7 +1773,7 @@ function paintCosts(shopData, amazonData) {
     if (totalRow) totalRow.hidden = !(shopData.listingCount > 1);
     setText("rd-rakuten-net-cost", formatYen(shopData.netCost));
   }
-  paintProfit(amazonData, shopData.netCost);
+  paintProfit(shopData, amazonData);
 }
 
 /** バリエーションの JAN・価格などを shopData に入れる */
@@ -1791,7 +1887,6 @@ async function fetchAndRenderAmazonData(shopData) {
         referralFee: 0,
         fbaFulfillmentFee: 0,
         monthlyStorageFee: 0,
-        totalFees: 0,
         canSell: null,
         requiresApproval: false,
         restrictionReasons: [],
@@ -1817,7 +1912,6 @@ async function fetchAndRenderAmazonData(shopData) {
       referralFee: 0,
       fbaFulfillmentFee: 0,
       monthlyStorageFee: 0,
-      totalFees: 0,
       canSell: null,
       requiresApproval: false,
       restrictionReasons: [],
@@ -1864,6 +1958,7 @@ function prepareShopData(tabId, response) {
   // 卸値が非公開の商品では 0 が返ってくる。0円の仕入れにせず、入れるまで「未入力」にする
   if (isWholesaleMode(shopData) && !(shopData.wholesalePrice > 0)) shopData.wholesalePrice = null;
   carryOverInputs(lastShopData.get(tabId), shopData);
+  applySellingSettings(shopData);
   updateCosts(shopData);
   return shopData;
 }
@@ -2061,6 +2156,15 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   lastShopData.delete(tabId);
 });
 
+// 設定画面で「利益の計算」を変えたら、開いている結果にも反映する
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area !== "local" || !changes.rd_selling) return;
+  sellingSettings = normalizeSellingSettings(changes.rd_selling.newValue);
+  for (const { shopData } of tabStates.values()) applySellingSettings(shopData);
+  const shown = tabStates.get(activeTabId);
+  if (shown) renderDashboard(shown.shopData, shown.amazonData);
+});
+
 chrome.runtime.onMessage.addListener((message, sender) => {
   if (sender.id !== chrome.runtime.id || !sender.tab) return;
   if (message?.type === "RD_PAGE_READY" && sender.tab.id === activeTabId && sender.tab.windowId === myWindowId) {
@@ -2074,6 +2178,8 @@ chrome.runtime.onMessage.addListener((message, sender) => {
     if (savedFold && typeof savedFold === "object") {
       foldState = { ...foldState, fees: savedFold.fees !== false, details: savedFold.details === true };
     }
+    const { rd_selling: savedSelling } = await chrome.storage.local.get("rd_selling");
+    sellingSettings = normalizeSellingSettings(savedSelling);
     const win = await chrome.windows.getCurrent();
     myWindowId = win.id;
     const [tab] = await chrome.tabs.query({ active: true, windowId: myWindowId });

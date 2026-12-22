@@ -81,6 +81,40 @@
       </div>
     </section>
 
+    <!-- 利益の計算 -->
+    <h2 class="rd-band">利益の計算</h2>
+    <section class="rd-options-form" id="rd-selling-form">
+      <div class="rd-form-group">
+        <div class="rd-number-row">
+          <label class="rd-number-field"><span class="rd-form-label">目標の利益率</span>
+            <span class="rd-number-box"><input type="number" id="rd-target-rate" inputmode="decimal" min="0" max="100" step="any" placeholder="なし"><span>%</span></span></label>
+          <label class="rd-number-field"><span class="rd-form-label">最低利益額</span>
+            <span class="rd-number-box"><input type="number" id="rd-min-profit" inputmode="decimal" min="0" max="10000000" step="1" placeholder="なし"><span>円</span></span></label>
+        </div>
+        <span class="rd-form-hint">入れると、パネルの「実質仕入れ値」の下に、その利益を残せる仕入れ値の上限が出ます。両方入れたときは、残す利益が多いほうで計算します。空にすると、上限は出ません。</span>
+      </div>
+
+      <div class="rd-form-group">
+        <span class="rd-form-label" id="rd-sell-method-label">出品方法</span>
+        <div class="rd-segment" role="radiogroup" aria-labelledby="rd-sell-method-label">
+          <label><input type="radio" name="rd-sell-method" value="fba"><span>FBA</span></label>
+          <label><input type="radio" name="rd-sell-method" value="fbm"><span>自己発送</span></label>
+        </div>
+        <span class="rd-form-hint">自己発送では、FBA配送手数料と月間保管手数料を引かず、下の「送料・梱包」を引きます。Amazon価格は、上の「Amazon価格の出し方」で選んだものを使います。</span>
+      </div>
+
+      <div class="rd-form-group">
+        <div class="rd-number-row">
+          <label class="rd-number-field"><span class="rd-form-label">FBA の納品の費用</span>
+            <span class="rd-number-box"><input type="number" id="rd-fba-cost" inputmode="decimal" min="0" max="10000000" step="1" placeholder="0"><span>円</span></span></label>
+          <label class="rd-number-field"><span class="rd-form-label">自己発送の送料・梱包</span>
+            <span class="rd-number-box"><input type="number" id="rd-fbm-cost" inputmode="decimal" min="0" max="10000000" step="1" placeholder="0"><span>円</span></span></label>
+        </div>
+        <span class="rd-form-hint">1出品あたりの額（税込）を入れます。出品方法と費用は、パネルの「売り方」で商品ごとに変えられます。</span>
+        <span id="rd-selling-saved" class="rd-form-hint rd-saved-note" role="status" hidden>保存しました</span>
+      </div>
+    </section>
+
     <!-- 追加対応サイト（任意） -->
     <h2 class="rd-band">追加対応サイト（任意）</h2>
     <section class="rd-options-form">
@@ -137,6 +171,7 @@
 
   <!-- インラインスクリプトはMV3で禁止のため、外部ファイルで読み込み -->
   <script src="lib/optional-sites.js"></script>
+  <script src="lib/cost-calculator.js"></script>
   <script src="options.js"></script>
 </body>
 </html>

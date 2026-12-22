@@ -985,7 +985,7 @@ function feeWithTax(feeDetail) {
  * @param {number} price - 想定販売価格（円）
  * @param {string} accessToken - アクセストークン
  * @param {number} [points=0] - 付けるポイント。Amazon は、価格からポイントを引いた額で 1,000 円以下の FBA の料金を決めるので渡す
- * @returns {Promise<Object>} { referralFee, fbaFulfillmentFee, totalFees }
+ * @returns {Promise<Object>} { referralFee, closingFee, fbaFulfillmentFee, ... }
  */
 async function getFeesEstimate(asin, price, accessToken, points = 0) {
   const priceToEstimateFees = {
@@ -1013,9 +1013,10 @@ async function getFeesEstimate(asin, price, accessToken, points = 0) {
 
     let referralFee = 0; // 販売手数料（カテゴリごとに8~15%）
     let fbaFulfillmentFee = 0; // FBA配送手数料
-    let totalFees = 0;
+    let closingFee = 0; // カテゴリー成約料（本・CD・DVD などにかかる、1点ごとの定額）
     // 応答の TaxAmount から、消費税込みの額が分かったときだけ入れる（分からなければ null）
     let referralFeeTaxIncluded = null;
+    let closingFeeTaxIncluded = null;
     let fbaFulfillmentFeeTaxIncluded = null;
     const feeDetailsForLog = [];
 
@@ -1048,17 +1049,13 @@ async function getFeesEstimate(asin, price, accessToken, points = 0) {
           if (feeType === "ReferralFee" || feeType === "referralFee") {
             referralFee = amount;
             referralFeeTaxIncluded = taxIncluded;
+          } else if (feeType === "VariableClosingFee" || feeType === "variableClosingFee") {
+            closingFee = amount;
+            closingFeeTaxIncluded = taxIncluded;
           } else if (feeType === "FBAFees" || feeType === "fbaFees" || feeType === "FulfillmentFees" || feeType === "fulfillmentFees") {
             fbaFulfillmentFee = amount;
             fbaFulfillmentFeeTaxIncluded = taxIncluded;
           }
-        }
-        // 合計手数料
-        const totalFeesEstimate = feesEstimate.TotalFeesEstimate || feesEstimate.totalFeesEstimate;
-        if (totalFeesEstimate) {
-          totalFees = getMoneyAmount(totalFeesEstimate) || (referralFee + fbaFulfillmentFee);
-        } else {
-          totalFees = referralFee + fbaFulfillmentFee;
         }
       }
     }
@@ -1070,7 +1067,7 @@ async function getFeesEstimate(asin, price, accessToken, points = 0) {
     // 消費税の扱いを料金シミュレーターと比べて確かめられるように、内訳を出しておく
     console.log("ResearchDeck: 手数料の内訳（FeeAmount・FeePromotion・TaxAmount・FinalFee）", feeDetailsForLog);
 
-    return { referralFee, fbaFulfillmentFee, totalFees, referralFeeTaxIncluded, fbaFulfillmentFeeTaxIncluded, feeDetails: feeDetailsForLog };
+    return { referralFee, closingFee, fbaFulfillmentFee, referralFeeTaxIncluded, closingFeeTaxIncluded, fbaFulfillmentFeeTaxIncluded, feeDetails: feeDetailsForLog };
   } catch (err) {
     console.log("ResearchDeck: Product Fees API エラー -", err.message);
     throw err;
