@@ -11,7 +11,7 @@ ResearchDeck が通信する相手、送る情報、保存する情報、使う�
 - 商品ページから読んだ価格・ポイント・クーポン・送料などは、ブラウザの中で計算に使うだけで、どこにも送りません。Amazon に送るのは、JAN または ASIN、出品者ID、手数料の見積もりに使う Amazon の販売価格・ポイント数です（詳しくは下の表）。
 - 商品ページには何も書き込みません。計算結果は、Chrome のサイドパネル（拡張機能の中の画面）に出します。
 - 閲覧履歴、Cookie、タブの一覧、許可されていないほかのサイトの内容は読みません。そのための権限（`history`・`cookies`・`tabs`・`webRequest` など）を持っていません。
-- 追加対応サイト（NETSEA・スーパーデリバリーなど）の読み取りには、`optional_host_permissions` と `scripting` 権限（`chrome.scripting.registerContentScripts()`）を使います。設定画面で利用者が明示的に有効化・許可した追加サイトの商品ページにだけ読み取りスクリプトを動的登録し、許可していないサイトでは一切動作しません。
+- 追加対応サイト（ジョーシン・NETSEA など）の読み取りには、`optional_host_permissions` と `scripting` 権限（`chrome.scripting.registerContentScripts()`）を使います。設定画面で利用者が明示的に有効化・許可した追加サイトの商品ページにだけ読み取りスクリプトを動的登録し、許可していないサイトでは一切動作しません。
 - 外部のコードを読み込んで実行することはありません（`eval`・`new Function`・外部の `<script>` はありません）。拡張機能のコードは、このリポジトリの `research-deck/` フォルダにあるものがすべてです。
 
 ## 通信先と送る情報
@@ -101,9 +101,9 @@ Keepa 連携の「Keepa連携を解除する」（`disconnectKeepa()`）では�
 | `storage` | 上の「保存する情報」の `chrome.storage.local` および `chrome.storage.session` |
 | `identity` | `connectAmazon()` でセラーセントラルの承認画面を開く |
 | `sidePanel` | 計算結果をサイドパネルに出す（`research-deck/sidepanel.html`）。拡張機能のアイコンを押すと開きます |
-| `scripting` | 設定画面で利用者が有効化した追加対応サイト（NETSEA・スーパーデリバリーなど）の商品ページにだけ、読み取り用コンテンツスクリプトを動的登録・解除するため（`chrome.scripting.registerContentScripts()` / `unregisterContentScripts()`） |
+| `scripting` | 設定画面で利用者が有効化した追加対応サイト（ジョーシン・NETSEA など）の商品ページにだけ、読み取り用コンテンツスクリプトを動的登録・解除するため（`chrome.scripting.registerContentScripts()` / `unregisterContentScripts()`） |
 | `host_permissions`: `https://emery-auth.selltana.workers.dev/*`、`https://sellingpartnerapi-fe.amazon.com/*` | 上の通常の2つの通信先 |
-| `optional_host_permissions`: `https://api.keepa.com/*`、`https://www.netsea.jp/*`、`https://www.superdelivery.com/*` | 任意機能（Keepa API 連携、および NETSEA・スーパーデリバリーなどの追加対応サイト）を設定画面で有効化した利用者のみ許可を求める対象 |
+| `optional_host_permissions`: `https://api.keepa.com/*`、`https://www.netsea.jp/*`、`https://www.superdelivery.com/*`、`https://joshinweb.jp/*`、`https://www.kojima.net/*`、`https://www.biccamera.com/*`、`https://www.zakka.net/*` | 任意機能（Keepa API 連携、および ジョーシン・NETSEA などの追加対応サイト）を設定画面で有効化した利用者のみ許可を求める対象 |
 
 ## 商品ページで読むもの
 
@@ -114,6 +114,10 @@ Keepa 連携の「Keepa連携を解除する」（`disconnectKeepa()`）では�
 | 楽天市場（`item.rakuten.co.jp`）、楽天ビック、楽天ブックス、Yahoo!ショッピング（`store.shopping.yahoo.co.jp`）、LOHACO、Amazon.co.jp | `research-deck/providers/*.js`、`research-deck/content.js` | 商品の JAN・ASIN・価格・ポイント・クーポン・送料・色やサイズなどのバリエーション・ページのタイトル（Amazon.co.jp では、ASIN・「過去1か月で◯点以上購入されました」の表示・ページのタイトルだけ） |
 | 追加対応サイト（任意・設定画面で有効化時のみ）: NETSEA（`www.netsea.jp/shop/*`） | `research-deck/providers/base_provider.js`、`research-deck/providers/netsea_provider.js`、`research-deck/content.js`（`chrome.scripting.registerContentScripts()` で動的登録） | 商品のタイトル・バリエーション別の JAN・税抜卸値・消費税率・セット毎数量・在庫状況 |
 | 追加対応サイト（任意・設定画面で有効化時のみ）: スーパーデリバリー（`www.superdelivery.com/p/r/pd_p/*`） | `research-deck/providers/base_provider.js`、`research-deck/providers/superdelivery_provider.js`、`research-deck/content.js`（`chrome.scripting.registerContentScripts()` で動的登録） | 商品のタイトル・バリエーション別の JAN・税抜卸単価・消費税率（軽減税率判定）・セット点数・在庫状況 |
+| 追加対応サイト（任意・設定画面で有効化時のみ）: ジョーシン（`joshinweb.jp/*`） | `research-deck/providers/base_provider.js`、`research-deck/providers/joshin_provider.js`、`research-deck/content.js`（`chrome.scripting.registerContentScripts()` で動的登録） | 商品名・JAN・価格・ポイント・送料（商品ページでだけ読みます） |
+| 追加対応サイト（任意・設定画面で有効化時のみ）: コジマネット（`www.kojima.net/ec/prod_detail.html`） | `research-deck/providers/base_provider.js`、`research-deck/providers/kojima_provider.js`、`research-deck/content.js`（`chrome.scripting.registerContentScripts()` で動的登録） | 商品名・JAN・価格・ポイント・クーポン・送料 |
+| 追加対応サイト（任意・設定画面で有効化時のみ）: ビックカメラ.com（`www.biccamera.com/bc/item/*`） | `research-deck/providers/base_provider.js`、`research-deck/providers/biccamera_provider.js`、`research-deck/content.js`（`chrome.scripting.registerContentScripts()` で動的登録） | 商品名・JAN・価格・ポイント・クーポン・送料 |
+| 追加対応サイト（任意・設定画面で有効化時のみ）: ザッカネット（`www.zakka.net/*/item/*`） | `research-deck/providers/base_provider.js`、`research-deck/providers/zakkanet_provider.js`、`research-deck/content.js`（`chrome.scripting.registerContentScripts()` で動的登録） | 商品名・バリエーション別の JAN・最低発注数・消費税率（卸価格は読みません） |
 | セラーセントラルの料金シミュレーター（URL に `revcal` か `profitabilitycalculator` を含むページだけ） | `research-deck/amazon_calculator.js` | URL に `asin` が付いているときだけ、その ASIN を検索欄に入れて検索ボタンを押します。セラーセントラルのほかのページでは読み込まれません。どこにも送りません |
 
 商品の情報を探すために、ページの文字を読みます（`providers/*.js` の `extractData()`）。`content.js` はページに何も書き込まず、サイドパネルに聞かれたとき（`RD_EXTRACT`）に、読んだ値を返すだけです。読んだ値はサイドパネルの表示と計算に使います。拡張機能の外に出るのは、`FETCH_AMAZON_DATA` で送る JAN と ASIN だけです。

@@ -64,7 +64,11 @@
   "optional_host_permissions": [
     "https://api.keepa.com/*",
     "https://www.netsea.jp/*",
-    "https://www.superdelivery.com/*"
+    "https://www.superdelivery.com/*",
+    "https://joshinweb.jp/*",
+    "https://www.kojima.net/*",
+    "https://www.biccamera.com/*",
+    "https://www.zakka.net/*"
   ],
   "side_panel": {
     "default_path": "sidepanel.html"

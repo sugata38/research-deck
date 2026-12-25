@@ -199,3 +199,52 @@ test("SuperdeliveryProvider: content.js の商品詳細ページ URL 判定", ()
   assert.equal(checkUrl("https://www.netsea.jp/shop/12345/item001"), true);
   assert.equal(checkUrl("https://www.netsea.jp/shop/12345/"), false);
 });
+
+// ------------------------------------------------------------
+// ザッカネット（卸値は手で入れる）。ページの形は、2026-12 に実際のページで確かめたもの
+// ------------------------------------------------------------
+
+const { ZakkanetProvider } = require(path.join(EXT_DIR, "providers/zakkanet_provider.js"));
+
+/** selectors は「セレクタ → 要素の一覧」 */
+const fakeDoc = (selectors) => ({
+  querySelectorAll: (selector) => selectors[selector] || [],
+  querySelector: (selector) => (selectors[selector] || [])[0] || null,
+});
+const zakkaRow = (label, subs, lot) => {
+  const cells = [
+    { textContent: [label, ...subs].join(" "), querySelectorAll: () => subs.map((textContent) => ({ textContent })) },
+    { textContent: lot },
+    { textContent: "オープン" },
+  ];
+  return { querySelectorAll: () => cells };
+};
+
+test("ZakkanetProvider: JAN・最低発注数・税率を読み、卸値は未入力にする", () => {
+  const page = (rate) => new ZakkanetProvider(fakeDoc({
+    "h1.item-title": [{ textContent: " スクエア\n ポーチ " }],
+    "table.variant-table tr": [{ querySelectorAll: () => [] }, zakkaRow("ばら売り", ["品番B: 4901234567894"], "1個"), zakkaRow("1種", ["品番B: 530249", "JAN: 4548387331745"], "12個"), zakkaRow("2種", ["JAN: 4977642730861"], "48個")],
+    "table.spec-table th": [{ textContent: "品番" }, { textContent: "消費税率", nextElementSibling: { textContent: rate } }],
+  })).extractData();
+
+  const data = page("10%");
+  assert.equal(data.title, "スクエア ポーチ");
+  assert.equal(data.variants.length, 3, "見出しの行は数えない");
+  assert.equal(data.variants[0].janCode, null, "品番は JAN として読まない");
+  assert.equal(data.variants[2].janCode, "4977642730861");
+  assert.equal(data.selectedVariantIndex, 1, "JAN のあるものを先に選ぶ");
+  assert.equal(data.janCode, "4548387331745");
+  assert.equal(data.variants[1].label, "1種", "名前に品番と JAN を含めない");
+  assert.equal(data.setQuantity, 12);
+  assert.equal(data.taxRate, 10);
+  assert.equal(data.priceHidden, true);
+  assert.equal(page("8%").taxRate, 8);
+});
+
+test("ザッカネットの商品ページの URL の判定", () => {
+  const src = fs.readFileSync(path.join(EXT_DIR, "content.js"), "utf8").match(/function isDetailPage\(\)[\s\S]*?\n\}/)[0];
+  const isDetail = (url) => vm.runInNewContext(`${src}; isDetailPage()`, { window: { location: new URL(url) } });
+  assert.equal(isDetail("https://www.zakka.net/cp/72461/item/1467259/"), true);
+  assert.equal(isDetail("https://www.zakka.net/ninestage1123/item/1467260/"), true);
+  assert.equal(isDetail("https://www.zakka.net/category/new_item.php"), false);
+});

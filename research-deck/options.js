@@ -492,6 +492,12 @@ async function refreshOptionalSites() {
     descEl.textContent = `${site.description}（対象: ${site.domainLabel}）`;
 
     row.append(head, descEl);
+    if (site.notice) {
+      const noticeEl = document.createElement("p");
+      noticeEl.className = "rd-site-desc rd-site-notice";
+      noticeEl.textContent = `注意: ${site.notice}`;
+      row.append(noticeEl);
+    }
     optionalSitesListEl.append(row);
   }
 }

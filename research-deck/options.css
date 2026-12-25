@@ -218,6 +218,9 @@ h2 {
   line-height: 1.65;
   color: var(--rd-sub);
 }
+.rd-site-notice {
+  color: var(--rd-text);
+}
 
 /* --- 結果のメッセージ --- */
 .rd-status {

@@ -204,7 +204,7 @@ function renderEmpty(message) {
   setupSettingsButton();
 }
 
-const EMPTY_MESSAGE = `楽天市場・楽天ブックス・楽天ビック・Yahoo!ショッピング・LOHACO・Amazon.co.jp の商品ページを開くと、ここに計算結果が出ます。<br><br>NETSEA・スーパーデリバリーなどの追加対応サイトは、右上の設定画面から使うサイトを有効にしてご利用ください。<br><br>商品ページを開いているのに出ないときは、そのページを読み込み直してください。`;
+const EMPTY_MESSAGE = `楽天市場・楽天ブックス・楽天ビック・Yahoo!ショッピング・LOHACO・Amazon.co.jp の商品ページを開くと、ここに計算結果が出ます。<br><br>ジョーシン・コジマネット・ビックカメラ.com・NETSEA・スーパーデリバリーなどの追加対応サイトは、右上の設定画面から使うサイトを有効にしてご利用ください。<br><br>商品ページを開いているのに出ないときは、そのページを読み込み直してください。`;
 
 // たためる帯の開き具合（chrome.storage.local の rd_fold に置き、次に開いたときも同じにする）
 let foldState = { fees: true, details: false };
@@ -1018,7 +1018,7 @@ function wholesaleSectionHtml(shopData) {
         ? `<div class="rd-r"><span class="rd-k">在庫状況</span><span class="rd-v">${escapeHtml(shopData.stockText || "残りわずか")}</span></div>`
         : "");
   const priceHiddenHtml = shopData.priceHidden
-    ? `<div class="rd-wholesale-note">この商品は卸価格が非公開です。税抜卸値を手動で入力すると利益を計算できます。</div>`
+    ? `<div class="rd-wholesale-note">${shopData.priceManualOnly ? "このサイトの卸値は自動では読み取れません。" : "この商品は卸価格が非公開です。"}税抜卸値を手動で入力すると利益を計算できます。</div>`
     : "";
 
   return `

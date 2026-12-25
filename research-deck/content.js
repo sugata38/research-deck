@@ -33,6 +33,14 @@ function initProvider() {
     provider = new NetseaProvider(document);
   } else if (hostname === "www.superdelivery.com" && typeof SuperdeliveryProvider !== "undefined") {
     provider = new SuperdeliveryProvider(document);
+  } else if (hostname === "joshinweb.jp" && typeof JoshinProvider !== "undefined") {
+    provider = new JoshinProvider(document);
+  } else if (hostname === "www.kojima.net" && typeof KojimaProvider !== "undefined") {
+    provider = new KojimaProvider(document);
+  } else if (hostname === "www.biccamera.com" && typeof BiccameraProvider !== "undefined") {
+    provider = new BiccameraProvider(document);
+  } else if (hostname === "www.zakka.net" && typeof ZakkanetProvider !== "undefined") {
+    provider = new ZakkanetProvider(document);
   } else {
     provider = new BaseProvider(document); // 動作しないダミー
   }
@@ -80,6 +88,16 @@ function isDetailPage() {
   if (hostname === "www.superdelivery.com") {
     return /^\/p\/r\/pd_p\/\d+(?:\/|$)/.test(path);
   }
+
+  // ジョーシンの商品詳細ページは /<売り場>/<分類>/<JAN>.html か /dp/<JAN>.html の構造（分類の一覧は /<売り場>/<分類>.html）
+  if (hostname === "joshinweb.jp") return /\/\d{13}\.html$/.test(path) || /^\/[^/]+\/\d+\/\d{8}\.html$/.test(path);
+
+  if (hostname === "www.kojima.net") return path === "/ec/prod_detail.html";
+
+  if (hostname === "www.biccamera.com") return /^\/bc\/item\/\d+(?:\/|$)/.test(path);
+
+  // ザッカネットの商品詳細ページは /cp/<会社>/item/<商品ID>/ か /<会社>/item/<商品ID>/ の構造
+  if (hostname === "www.zakka.net") return /^\/(?:cp\/)?[^/]+\/item\/\d+(?:\/|$)/.test(path);
 
   return false;
 }
