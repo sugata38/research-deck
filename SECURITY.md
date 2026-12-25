@@ -8,7 +8,7 @@ ResearchDeck が通信する相手、送る情報、保存する情報、使う�
 
 - 通常の通信先は2つだけです。Emery Mart の認証の中継サーバー（`https://emery-auth.selltana.workers.dev`）と、Amazon の SP-API（`https://sellingpartnerapi-fe.amazon.com`）。
 - 任意機能として Keepa API（`https://api.keepa.com`）との連携に対応しています。これは `optional_host_permissions` で定義しており、設定画面で Keepa API キーを入力して明示的に通信許可を与えた利用者のみ通信します。Keepa API キーはブラウザ内にのみ保存し、中継サーバーには一切送りません。
-- 商品ページから読んだ価格・ポイント・クーポン・送料などは、ブラウザの中で計算に使うだけで、どこにも送りません。Amazon に送るのは JAN または ASIN です（詳しくは下の表）。
+- 商品ページから読んだ価格・ポイント・クーポン・送料などは、ブラウザの中で計算に使うだけで、どこにも送りません。Amazon に送るのは、JAN または ASIN、出品者ID、手数料の見積もりに使う Amazon の販売価格・ポイント数です（詳しくは下の表）。
 - 商品ページには何も書き込みません。計算結果は、Chrome のサイドパネル（拡張機能の中の画面）に出します。
 - 閲覧履歴、Cookie、タブの一覧、許可されていないほかのサイトの内容は読みません。そのための権限（`history`・`cookies`・`tabs`・`webRequest` など）を持っていません。
 - 追加対応サイト（NETSEA・スーパーデリバリーなど）の読み取りには、`optional_host_permissions` と `scripting` 権限（`chrome.scripting.registerContentScripts()`）を使います。設定画面で利用者が明示的に有効化・許可した追加サイトの商品ページにだけ読み取りスクリプトを動的登録し、許可していないサイトでは一切動作しません。
@@ -31,7 +31,7 @@ SP-API に送る内容（アクセストークンはすべての通信のヘッ�
 |---|---|---|
 | Catalog Items `/catalog/2022-04-01/items` | `searchCatalogByJan()`、`getCatalogItemByAsin()`、`findItemsByJan()` | JAN（EAN）または ASIN |
 | Product Pricing `/products/pricing/v0/...` | `getProductPricing()`、`getLowestPriceFallback()`、`getOfferBreakdown()` | ASIN |
-| Product Fees `/products/fees/v0/items/{asin}/feesEstimate` | `getFeesEstimate()` | ASIN と、Amazon の販売価格・その出品に付いているポイント数（どちらも SP-API から取った値。ショップの価格ではありません） |
+| Product Fees `/products/fees/v0/items/{asin}/feesEstimate` | `getFeesEstimate()` | ASIN と、Amazon の販売価格・その出品に付いているポイント数。どちらも、ふだんは SP-API から取った値です。サイドパネルで Amazon価格かポイントを手で変えたときは、その欄に入っている値を送ります（`background.js` の `handleEstimateFees()`）。商品ページから読んだショップの価格・ポイントは送りません |
 | Listings Restrictions `/listings/2021-08-01/restrictions` | `getListingsRestrictions()` | ASIN と出品者ID |
 
 Amazon と連携するときは、`connectAmazon()` が `chrome.identity.launchWebAuthFlow()` でセラーセントラルの承認画面を開きます。流れは次のとおりです。
