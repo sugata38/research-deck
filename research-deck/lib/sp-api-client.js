@@ -13,7 +13,7 @@ const MARKETPLACE_ID_JP = "A1VC38T7YXB528";
 // --- 認証の中継サーバー（Emery Mart の emery-auth） ---
 // LWA のクライアントシークレットはこのサーバーにだけ置き、拡張機能には入れない。
 // サーバーは何も保存しない。出品者のリフレッシュトークンはこの拡張機能の保存領域（chrome.storage.local）にだけ置く。
-const AUTH_RELAY = "https://emery-auth.selltana.workers.dev/researchdeck";
+const AUTH_RELAY = "https://emery-auth.sugata38.workers.dev/researchdeck";
 
 // --- 招待コード ---
 // ResearchDeck は招待した出品者だけが使う。中継サーバーが、連携の開始とアクセストークンの取得のたびにコードを確かめる。

@@ -2,11 +2,11 @@
 
 ResearchDeck が通信する相手、送る情報、保存する情報、使う権限を、コードの場所と一緒にまとめました。この文書の説明が正しいかは、示したファイルと関数を読めば確かめられます。食い違いを見つけたときは、下の「連絡先」へお知らせください。
 
-対象のバージョン: 3.7.0（`research-deck/manifest.json` の `version`）。
+対象のバージョン: 3.7.1（`research-deck/manifest.json` の `version`）。
 
 ## 要点
 
-- 通常の通信先は2つだけです。Emery Mart の認証の中継サーバー（`https://emery-auth.selltana.workers.dev`）と、Amazon の SP-API（`https://sellingpartnerapi-fe.amazon.com`）。
+- 通常の通信先は2つだけです。Emery Mart の認証の中継サーバー（`https://emery-auth.sugata38.workers.dev`）と、Amazon の SP-API（`https://sellingpartnerapi-fe.amazon.com`）。
 - 任意機能として Keepa API（`https://api.keepa.com`）との連携に対応しています。これは `optional_host_permissions` で定義しており、設定画面で Keepa API キーを入力して明示的に通信許可を与えた利用者のみ通信します。Keepa API キーはブラウザ内にのみ保存し、中継サーバーには一切送りません。
 - 商品ページから読んだ価格・ポイント・クーポン・送料などは、ブラウザの中で計算に使うだけで、どこにも送りません。Amazon に送るのは、JAN または ASIN、出品者ID、手数料の見積もりに使う Amazon の販売価格・ポイント数です（詳しくは下の表）。
 - 商品ページには何も書き込みません。計算結果は、Chrome のサイドパネル（拡張機能の中の画面）に出します。
@@ -102,7 +102,7 @@ Keepa 連携の「Keepa連携を解除する」（`disconnectKeepa()`）では�
 | `identity` | `connectAmazon()` でセラーセントラルの承認画面を開く |
 | `sidePanel` | 計算結果をサイドパネルに出す（`research-deck/sidepanel.html`）。拡張機能のアイコンを押すと開きます |
 | `scripting` | 設定画面で利用者が有効化した追加対応サイト（ジョーシン・NETSEA など）の商品ページにだけ、読み取り用コンテンツスクリプトを動的登録・解除するため（`chrome.scripting.registerContentScripts()` / `unregisterContentScripts()`） |
-| `host_permissions`: `https://emery-auth.selltana.workers.dev/*`、`https://sellingpartnerapi-fe.amazon.com/*` | 上の通常の2つの通信先 |
+| `host_permissions`: `https://emery-auth.sugata38.workers.dev/*`、`https://sellingpartnerapi-fe.amazon.com/*` | 上の通常の2つの通信先 |
 | `optional_host_permissions`: `https://api.keepa.com/*`、`https://www.netsea.jp/*`、`https://www.superdelivery.com/*`、`https://joshinweb.jp/*`、`https://www.kojima.net/*`、`https://www.biccamera.com/*`、`https://www.zakka.net/*` | 任意機能（Keepa API 連携、および ジョーシン・NETSEA などの追加対応サイト）を設定画面で有効化した利用者のみ許可を求める対象 |
 
 ## 商品ページで読むもの
